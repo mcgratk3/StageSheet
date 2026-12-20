@@ -160,6 +160,14 @@ button:disabled{opacity:.4}
 .dragghost{position:fixed;left:0;top:0;z-index:70;pointer-events:none;font-weight:700;font-size:18px;color:#fff;background:var(--acc);border-radius:9px;padding:3px 10px;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .dragghost.del{background:var(--mute);opacity:.7}
 body.dragging{cursor:grabbing}
+/* key stepper */
+.keybox{display:flex;gap:4px;align-items:stretch}
+.keybox input{flex:1;min-width:2.5em}
+.kstep{display:flex;flex-direction:column;width:40px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.kstep button{flex:1;min-height:0;padding:0;border:0;border-radius:0;background:none;display:grid;place-items:center;color:var(--acc)}
+.kstep button+button{border-top:1px solid var(--line)}
+.kstep svg{width:12px;height:8px}
+.kstep button:active{background:color-mix(in srgb,var(--acc) 20%,transparent)}
 /* settings */
 .sheet{font-family:var(--lyf,inherit)}
 .sheet .ly{line-height:var(--lh,1.25)}
@@ -295,7 +303,7 @@ button.small{min-height:40px;font-size:14px}
       <div class="meta">
         <div><label for="e-title">Title</label><input id="e-title"></div>
         <div><label for="e-artist">Artist</label><input id="e-artist"></div>
-        <div><label for="e-key">Key</label><input id="e-key" placeholder="G"></div>
+        <div><label for="e-key">Key</label><div class="keybox"><input id="e-key" placeholder="G" autocapitalize="off" autocorrect="off"><div class="kstep" role="group" aria-label="Change key by a semitone"><button id="k-up" aria-label="Up a semitone"><svg viewBox="0 0 12 8"><path d="M1 7l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button><button id="k-dn" aria-label="Down a semitone"><svg viewBox="0 0 12 8"><path d="M1 1l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div></div></div>
         <div><label for="e-capo">Capo</label><input id="e-capo" inputmode="numeric" placeholder="0"></div>
         <div><label for="e-bpm">BPM</label><input id="e-bpm" inputmode="numeric"></div>
       </div>
@@ -619,6 +627,7 @@ function openEditor(id,draft,from){
   $('e-h').textContent=edId?'Edit song':'New song';
   $('e-del').classList.toggle('hide',!edId);
   for(const f of['title','artist','key','capo','bpm','body'])$('e-'+f).value=s[f]||'';
+  $('e-key').dataset.prev=s.key||'';
   renderHooks(s.pin||'');
   $('editor').classList.remove('hide');
   growFrom($('editor'),from);
@@ -799,7 +808,7 @@ function parseLine(s){let text='',ch=[],re=/\[([^\]]*)\]/g,m,last=0;while((m=re.
 function serLine(o){const ch=[...o.ch].sort((a,b)=>a.p-b.p);let out='',i=0;for(const c of ch){const p=Math.min(c.p,o.text.length);out+=o.text.slice(i,p)+'['+c.n+']';i=p}return (out+o.text.slice(i)).replace(/\s+$/,'')}
 function visLoad(){vl=$('e-body').value.split('\n').map(s=>isRawLine(s)?{raw:s}:parseLine(s))}
 function visCommit(){$('e-body').value=vl.map(L=>L.raw!==undefined?L.raw:serLine(L)).join('\n');preview();visPalette()}
-function snap(){undo.push($('e-body').value);if(undo.length>60)undo.shift();$('v-undo').disabled=false}
+function snap(){undo.push({b:$('e-body').value,k:$('e-key').value,h:JSON.stringify(edHooks)});if(undo.length>60)undo.shift();$('v-undo').disabled=false}
 function songChords(){const seen=[];for(const m of $('e-body').value.matchAll(/\[([^\]]+)\]/g)){const c=m[1].trim();if(isChord(c)&&!seen.includes(c))seen.push(c)}return seen}
 function diatonic(){
   const k=$('e-key').value.trim()||(songChords()[0]||'');const m=k.match(/^([A-G])(#|b)?(m(?!aj))?/);if(!m)return[];
@@ -857,7 +866,7 @@ function setMode(m){
   if(m==='vis'){vsel=null;visLoad();visRender();visPalette()}
 }
 $('m-vis').onclick=()=>setMode('vis');$('m-txt').onclick=()=>setMode('txt');
-$('v-undo').onclick=()=>{if(!undo.length)return;$('e-body').value=undo.pop();$('v-undo').disabled=!undo.length;visLoad();visRender();preview();visPalette()};
+$('v-undo').onclick=()=>{if(!undo.length)return;const u=undo.pop();$('e-body').value=u.b;if($('e-key').value!==u.k){$('e-key').value=u.k;$('e-key').dataset.prev=u.k;edHooks=JSON.parse(u.h);renderHooks()}$('v-undo').disabled=!undo.length;visLoad();visRender();preview();visPalette()};
 $('e-key').addEventListener('input',visPalette);
 $('vis').addEventListener('click',e=>{
   if(noClick){noClick=false;return}
@@ -919,6 +928,45 @@ function endDrag(e){
   }else if(t){const s={l:+t.dataset.l,p:+t.dataset.p};setChord(s.l,s.p,d.src.n);visRender();flash(s)}
 }
 document.addEventListener('pointerup',endDrag);document.addEventListener('pointercancel',e=>{if(dragging&&dragging.on){dragging.target=null}endDrag(e)});
+/* ---------- change key: moves every chord (and hook notes) in the song ---------- */
+const KMAJ=['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'],KMIN=['C','C#','D','Eb','E','F','F#','G','G#','A','Bb','B'];
+function parseKey(k){const m=String(k||'').trim().match(/^([A-Ga-g])(#|b|♯|♭)?\s*(m(?!aj)|min|minor)?(.*)$/);if(!m)return null;const r=m[1].toUpperCase()+(m[2]?(/#|♯/.test(m[2])?'#':'b'):'');let i=SH.indexOf(r);if(i<0)i=FL.indexOf(r);return i<0?null:{i,minor:!!m[3],rest:m[4]||''}}
+function keyName(i,minor){i=(i%12+12)%12;return (minor?KMIN:KMAJ)[i]+(minor?'m':'')}
+function trNotes(str,k,flat){
+  let oct=4;
+  return String(str||'').replace(/\S+/g,t=>{
+    const m=t.match(/^([A-Ga-g])(#|b|♯|♭)?(\d)?([whqes])?(\.)?$/);if(!m)return t;
+    if(m[3])oct=+m[3];
+    const pc=SH.indexOf(m[1].toUpperCase())+(m[2]?(/#|♯/.test(m[2])?1:-1):0);
+    const midi=(oct+1)*12+pc+k,np=(midi%12+12)%12,no=Math.floor(midi/12)-1;
+    return (flat?FL:SH)[np]+no+(m[4]||'')+(m[5]||'');
+  });
+}
+function shiftSong(k,newKey){
+  if(!k)return;
+  const flat=/b/.test(newKey.split('m')[0])||(!newKey&&false);
+  const body=$('e-body').value;
+  if(typeof snap==='function')snap();
+  $('e-body').value=body.replace(/\[([^\]]+)\]/g,(m,c)=>isChord(c.trim())?'['+trChord(c,k,flat)+']':m);
+  edHooks.forEach(h=>h.notes=trNotes(h.notes,k,flat));renderHooks();
+  if(vMode==='vis'){visLoad();visRender();visPalette()}
+  preview();
+}
+function stepKey(d){
+  const inp=$('e-key');let pk=parseKey(inp.value);
+  if(!pk){const first=songChords()[0];pk=parseKey(first);if(!pk){toast('Add a chord or a key first');return}pk={...pk,rest:''}}
+  const nk=keyName(pk.i+d,pk.minor)+(pk.rest&&!pk.minor?pk.rest:'');
+  inp.value=nk;inp.dataset.prev=nk;shiftSong(d,nk);visPalette();
+}
+$('k-up').onclick=e=>{pulse(e.currentTarget);stepKey(1)};
+$('k-dn').onclick=e=>{pulse(e.currentTarget);stepKey(-1)};
+$('e-key').addEventListener('change',e=>{
+  const a=parseKey(e.target.dataset.prev),b=parseKey(e.target.value);
+  e.target.dataset.prev=e.target.value;
+  if(!a||!b)return;
+  let k=((b.i-a.i)%12+12)%12;if(k>6)k-=12;
+  if(k){shiftSong(k,e.target.value.trim());toast(`Chords moved ${k>0?'up':'down'} ${Math.abs(k)} semitone${Math.abs(k)>1?'s':''}`)}
+});
 $('e-convert').onclick=()=>{$('e-body').value=convertBody($('e-body').value);preview();toast('Chord lines converted')};
 
 /* perform events */
