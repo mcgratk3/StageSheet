@@ -108,7 +108,9 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);hei
 .phead .t{font-size:clamp(24px,4vw,36px);font-weight:700;line-height:1.05}
 .phead .a{color:var(--mute);font-size:15px}
 .pin{position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0;border-bottom:1px dashed var(--line);margin-bottom:8px}
-.endpad{height:55vh;display:flex;align-items:flex-start;justify-content:center;color:var(--mute);padding-top:24px;font-size:14px}
+.endpad{height:55vh;display:flex;align-items:flex-start;justify-content:center;color:var(--mute);padding-top:28px;font-size:14px}
+.endin{display:flex;flex-direction:column;align-items:center;gap:10px}
+.endin button{min-height:52px;padding:0 22px;font-size:17px}
 .toast{position:fixed;left:50%;bottom:calc(20px + var(--sb));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:50;font-size:15px;max-width:90vw}
 .pick{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid var(--line);min-height:44px}
 .pick input{width:22px;height:22px}
@@ -263,7 +265,7 @@ button.small{min-height:40px;font-size:14px}
 <!-- Perform view -->
 <div id="perform" class="hide">
   <div class="pbar">
-    <button id="p-done">Done</button>
+    <button id="p-done" aria-label="Back home"><svg viewBox="0 0 20 20" width="18" height="18" style="vertical-align:-3px"><path d="M3 9.5L10 3.5l7 6M5 8.5V16h4v-4h2v4h4V8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg> <span id="p-done-l">Songs</span></button>
     <div class="ttl" id="p-ttl"></div>
     <button id="p-adj" aria-pressed="false" aria-label="Text size and scroll settings"><span class="ico"><svg class="a" viewBox="0 0 20 20"><text x="1" y="16" font-size="15" font-weight="700" fill="currentColor">Aa</text></svg><svg class="b" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></span></button>
     <button id="p-edit">Edit</button>
@@ -609,7 +611,8 @@ function growFrom(layer,el){
 }
 function shrinkTo(layer,done){
   const el=origin;origin=null;
-  if(!el||!el.isConnected||RM.matches||!layer.animate){done();return}
+  if(RM.matches||!layer.animate){done();return}
+  if(!el||!el.isConnected){const a=layer.animate([{opacity:1,transform:'none'},{opacity:0,transform:'scale(.97) translateY(12px)'}],{duration:240,easing:'cubic-bezier(.4,0,.2,1)'});a.onfinish=done;return}
   const r=el.getBoundingClientRect(),W=innerWidth,H=innerHeight;
   const a=layer.animate([{clipPath:'inset(0px 0px 0px 0px round 0px)',opacity:1},{clipPath:`inset(${r.top}px ${W-r.right}px ${H-r.bottom}px ${r.left}px round 14px)`,opacity:.4}],{duration:280,easing:'cubic-bezier(.4,0,.2,1)'});
   a.onfinish=()=>{done();pulse(el)};
@@ -657,7 +660,7 @@ function saveEditor(){
 /* ---------- perform ---------- */
 let pIds=[],pIdx=0,playing=false,lastTs=0,acc=0,wake=null,setName='';
 function openPerform(ids,start=0,name='',from){
-  pIds=ids.filter(getSong);if(!pIds.length)return;setName=name;
+  pIds=ids.filter(getSong);if(!pIds.length)return;setName=name;pFromSet=!!name&&name!=='Library';$('p-done-l').textContent=pFromSet?'Setlist':'Songs';
   $('pager').innerHTML=pIds.map((id,i)=>`<section class="page" data-i="${i}"></section>`).join('');
   pIds.forEach((id,i)=>renderPage(i));
   $('perform').classList.remove('hide');$('perform').classList.remove('clean');
@@ -669,7 +672,7 @@ function renderPage(i){
   const s=getSong(pIds[i]);const pg=$('pager').children[i];if(!pg||!s)return;
   const pin=(s.hooks||[]).find(h=>h.id===s.pin);
   const next=getSong(pIds[i+1]);
-  pg.innerHTML=`<div class="phead"><div class="t">${esc(s.title)}</div><div class="a">${keyLine(s)}</div></div>${pin?`<div class="pin">${hookHTML(pin)}</div>`:''}<div class="sheet">${renderBody(s)}</div><div class="endpad">${next?`Swipe for next: ${esc(next.title)} ›`:'End of set'}</div>`;
+  pg.innerHTML=`<div class="phead"><div class="t">${esc(s.title)}</div><div class="a">${keyLine(s)}</div></div>${pin?`<div class="pin">${hookHTML(pin)}</div>`:''}<div class="sheet">${renderBody(s)}</div><div class="endpad">${next?`<div class="endin"><span>Swipe for next</span><button class="endnext" data-go="${i+1}">Next: ${esc(next.title)} ›</button></div>`:`<div class="endin"><span>${pIds.length>1?'End of set':'End of song'}</span><button class="pri endhome">${HOMEI} ${homeLabel()}</button></div>`}</div>`;
   applySize(pg.querySelector('.sheet'),s);
   stagger(pg);
   const p=pg.querySelector('.pin');if(p)p.style.setProperty('--staff',Math.round((s.ly||DEF.ly)*3.2)+'px');
@@ -680,7 +683,7 @@ function onPage(){
   const s=curSong();if(!s)return;
   $('p-ttl').textContent=(setName?setName+' · ':'')+`${pIdx+1} of ${pIds.length} · ${s.title}`;
   const n=getSong(pIds[pIdx+1]);
-  $('p-next').textContent=n?`Next: ${n.title} ›`:'End of set';$('p-next').disabled=!n;$('p-prev').disabled=pIdx===0;
+  $('p-next').innerHTML=n?`Next: ${esc(n.title)} ›`:`${HOMEI} ${homeLabel()}`;$('p-next').disabled=false;$('p-next').classList.toggle('pri',!n);$('p-prev').disabled=pIdx===0;
   syncAdj();
 }
 function syncAdj(){
@@ -720,6 +723,9 @@ function fit(){
   s.ly=Math.floor(best);s.ch=Math.max(10,Math.floor(best*r0));setPref('ly',s.ly);setPref('ch',s.ch);
   toast(best<=10.5?'Too long to fit, try 2 columns':'Fitted to screen');
 }
+const HOMEI='<svg viewBox="0 0 20 20" width="18" height="18" style="vertical-align:-3px"><path d="M3 9.5L10 3.5l7 6M5 8.5V16h4v-4h2v4h4V8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
+const homeLabel=()=>pFromSet?'Back to setlist':'Back to songs';
+let pFromSet=false;
 function closePerform(){stop();try{wake?.release()}catch(e){}wake=null;renderAll();shrinkTo($('perform'),()=>{$('perform').classList.add('hide');$('pager').innerHTML=''})}
 
 /* ---------- events ---------- */
@@ -982,7 +988,8 @@ $('a-cols').onclick=()=>setPref('cols',(curSong().cols||1)===2?1:2);
 $('a-fit').onclick=e=>{pulse(e.currentTarget);fit()};
 $('play').onclick=()=>playing?stop():start();
 $('p-top').onclick=()=>{stop();curPage()?.scrollTo({top:0})};
-$('p-prev').onclick=()=>go(pIdx-1);$('p-next').onclick=()=>go(pIdx+1);
+$('p-prev').onclick=()=>go(pIdx-1);$('p-next').onclick=()=>{if(pIdx>=pIds.length-1)closePerform();else go(pIdx+1)};
+$('pager').addEventListener('click',e=>{const h=e.target.closest('.endhome'),n=e.target.closest('.endnext');if(h)closePerform();else if(n)go(+n.dataset.go)});
 let st0;$('pager').addEventListener('scroll',()=>{clearTimeout(st0);st0=setTimeout(()=>{const i=Math.round($('pager').scrollLeft/$('pager').clientWidth);if(i!==pIdx){stop();pIdx=i;onPage()}},90)},{passive:true});
 window.addEventListener('resize',()=>{if(!$('perform').classList.contains('hide'))$('pager').scrollLeft=pIdx*$('pager').clientWidth});
 let down=null;
