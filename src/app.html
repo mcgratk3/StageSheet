@@ -157,6 +157,11 @@ button:disabled{opacity:.4}
 .dragghost{position:fixed;left:0;top:0;z-index:70;pointer-events:none;font-weight:700;font-size:18px;color:#fff;background:var(--acc);border-radius:9px;padding:3px 10px;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .dragghost.del{background:var(--mute);opacity:.7}
 body.dragging{cursor:grabbing}
+/* setlist reorder */
+.grip{display:grid;place-items:center;width:36px;height:44px;margin-left:-10px;color:var(--mute);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;border-radius:8px}
+.grip:hover{background:var(--bg);color:var(--ink)}
+.item.lift{position:relative;z-index:3;box-shadow:0 12px 30px rgb(0 0 0/.25);border-color:var(--acc);transition:box-shadow .2s;cursor:grabbing}
+.item.shift{transition:transform .2s var(--ease)}
 /* key stepper */
 .keybox{display:flex;gap:4px;align-items:stretch}
 .keybox input{flex:1;min-width:2.5em}
@@ -577,7 +582,7 @@ function renderSets(){
   if(!st){$('setdetail').innerHTML='<div class="empty">Pick or make a setlist.</div>';return}
   const ids=st.songIds.filter(i=>songs[i]);
   $('setdetail').innerHTML=`<div class="row"><input id="s-name" class="grow" value="${esc(st.name)}" aria-label="Setlist name" style="font-weight:700;font-size:18px;flex-basis:200px"><button id="s-play" class="pri" ${ids.length?'':'disabled'}>Perform ▶</button></div>
-  <div class="list">${ids.map((id,i)=>`<div class="item"><span class="num">${i+1}</span><span class="grow"><span class="t">${esc(songs[id].title)}</span><br><span class="a">${esc(songs[id].artist||'')}${songs[id].key?' · '+esc(songs[id].key):''}</span></span><button data-up="${i}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button data-dn="${i}" aria-label="Move down" ${i<ids.length-1?'':'disabled'}>↓</button><button data-rm="${i}" aria-label="Remove">✕</button></div>`).join('')||'<div class="empty">Empty. Add songs below.</div>'}</div>
+  <div class="list">${ids.map((id,i)=>`<div class="item"><span class="grip" aria-label="Drag to reorder" title="Drag to reorder"><svg viewBox="0 0 12 18" width="12" height="18"><g fill="currentColor"><circle cx="3" cy="3" r="1.6"/><circle cx="9" cy="3" r="1.6"/><circle cx="3" cy="9" r="1.6"/><circle cx="9" cy="9" r="1.6"/><circle cx="3" cy="15" r="1.6"/><circle cx="9" cy="15" r="1.6"/></g></svg></span><span class="num">${i+1}</span><span class="grow"><span class="t">${esc(songs[id].title)}</span><br><span class="a">${esc(songs[id].artist||'')}${songs[id].key?' · '+esc(songs[id].key):''}</span></span><button data-up="${i}" aria-label="Move up" ${i?'':'disabled'}>↑</button><button data-dn="${i}" aria-label="Move down" ${i<ids.length-1?'':'disabled'}>↓</button><button data-rm="${i}" aria-label="Remove">✕</button></div>`).join('')||'<div class="empty">Empty. Add songs below.</div>'}</div>
   <div class="row" style="margin-top:12px"><button id="s-add" aria-expanded="false">Add songs</button><span class="grow"></span><button id="s-del" class="ghost" style="color:var(--acc)">Delete setlist</button></div>
   <div class="exp" id="x-pick"><div><div class="card" style="background:var(--bg)" id="pick-body"></div></div></div>`;
   stagger($('setdetail').querySelector('.list'));
@@ -761,6 +766,38 @@ $('k-restore').onclick=e=>restoreFrom($('k-txt').value,$('k-replace').checked,e.
 $('b-newset').onclick=e=>{const st={id:uid(),name:'New setlist',songIds:[]};saveSet(st);curSet=st.id;renderSets();setTimeout(()=>{$('s-name')?.select()},0)};
 $('setlist').onclick=e=>{const b=e.target.closest('[data-set]');if(b){curSet=b.dataset.set;renderSets()}};
 $('setdetail').addEventListener('change',e=>{if(e.target.id==='s-name'){const st=sets[curSet];st.name=e.target.value.trim()||'Untitled set';saveSet(st);renderSets()}});
+/* ---------- drag to reorder setlist songs ---------- */
+let ro=null;
+$('setdetail').addEventListener('pointerdown',e=>{
+  const h=e.target.closest('.grip');if(!h)return;
+  const item=h.closest('.item'),list=item.parentElement,items=[...list.children];
+  const from=items.indexOf(item),rects=items.map(x=>x.getBoundingClientRect());
+  const step=rects.length>1?rects[1].top-rects[0].top:rects[0].height+8;
+  ro={item,items,from,to:from,y0:e.clientY,step,id:e.pointerId};
+  item.classList.add('lift');items.forEach(x=>{if(x!==item)x.classList.add('shift')});
+  h.setPointerCapture?.(e.pointerId);e.preventDefault();
+});
+$('setdetail').addEventListener('pointermove',e=>{
+  if(!ro||e.pointerId!==ro.id)return;e.preventDefault();
+  const dy=e.clientY-ro.y0;ro.item.style.transform=`translateY(${dy}px) scale(1.02)`;
+  const to=clamp(ro.from+Math.round(dy/ro.step),0,ro.items.length-1);
+  if(to!==ro.to){ro.to=to;
+    ro.items.forEach((x,i)=>{if(x===ro.item)return;let t=0;if(ro.from<to&&i>ro.from&&i<=to)t=-ro.step;if(ro.from>to&&i<ro.from&&i>=to)t=ro.step;x.style.transform=t?`translateY(${t}px)`:''});
+    if(navigator.vibrate)try{navigator.vibrate(8)}catch(_){}
+  }
+  // auto-scroll near screen edges
+  if(e.clientY<80)scrollBy(0,-10);else if(e.clientY>innerHeight-80)scrollBy(0,10);
+},{passive:false});
+function endReorder(e){
+  if(!ro||e.pointerId!==ro.id)return;
+  const{from,to,items,item}=ro;ro=null;
+  items.forEach(x=>{x.classList.remove('shift','lift');x.style.transform=''});
+  if(from===to)return;
+  const st=sets[curSet];const ids=st.songIds.filter(i=>songs[i]);
+  const [m]=ids.splice(from,1);ids.splice(to,0,m);st.songIds=ids;saveSet(st);renderSets();
+  const moved=$('setdetail').querySelectorAll('.list>.item')[to];if(moved)pulse(moved);
+}
+$('setdetail').addEventListener('pointerup',endReorder);$('setdetail').addEventListener('pointercancel',endReorder);
 let pickOrder=[];
 $('setdetail').onclick=e=>{
   const st=sets[curSet];if(!st)return;

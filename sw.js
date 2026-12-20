@@ -1,5 +1,5 @@
 // Stagesheet offline cache. Version changes on every build so updates arrive on next open.
-const CACHE='stagesheet-2035c7239f';
+const CACHE='stagesheet-9dd0b49062';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==CACHE&&n.startsWith('stagesheet-')).map(n=>caches.delete(n)))).then(()=>self.clients.claim()))});
