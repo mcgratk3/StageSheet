@@ -12,7 +12,7 @@ s=s.replace('<title>StageSheet</title>','''<title>StageSheet</title>
 s=s.replace('</body>','''<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');try{navigator.storage?.persist?.()}catch(e){}</script>
 </body>''',1)
 open(os.path.join(out,'index.html'),'w').write(s)
-ver=hashlib.sha1(s.encode()).hexdigest()[:10]
+ver=hashlib.sha1((s+open(os.path.join(here,'parser.js')).read()).encode()).hexdigest()[:10]
 open(os.path.join(out,'sw.js'),'w').write(open(os.path.join(here,'sw.template.js')).read().replace('__VER__',ver))
-for f in ['manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']:shutil.copy(os.path.join(here,f),out)
+for f in ['manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','parser.js']:shutil.copy(os.path.join(here,f),out)
 print('built',ver)
