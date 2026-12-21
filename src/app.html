@@ -1185,14 +1185,14 @@ function countIn(n,done){
 
 /* ---------- song search & discovery (needs outside network: works in the Home Screen app) ---------- */
 const NET=!window.claude;  // Claude pages can't reach other sites; the GitHub Pages copy can
-const OFFLINE_URL='https://mcgratk3.github.io/stagesheet/';
+const OFFLINE_URL='https://mcgratk3.github.io/StageSheet/';
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 let fSong=null,fBusy=0;
 function fStatus(html){$('f-status').innerHTML=html}
 function updFind(){const q=$('f-q').value.trim(),P=window.SSProviders;const s=P?P.parseQuery(q):{};const t=s.title?{title:s.title,artist:s.artist}:{title:q,artist:''};$('f-ug').href='https://www.ultimate-guitar.com/search.php?search_type=title&value='+encodeURIComponent(q);$('f-web').href='https://duckduckgo.com/?q='+encodeURIComponent((q||'')+' chords lyrics')}
 async function runSearch(){
   const q=$('f-q').value.trim();if(!q){pulse($('f-q'));return}
-  if(!NET){fStatus(`Song search needs the Home Screen app, because Claude pages can't reach music sites. Open <a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/stagesheet</a>, or use the links on the right.`);return}
+  if(!NET){fStatus(`Song search needs the Home Screen app, because Claude pages can't reach music sites. Open <a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/StageSheet</a>, or use the links on the right.`);return}
   if(!navigator.onLine){fStatus('You are offline. Search needs a connection.');return}
   const my=++fBusy;fStatus('<span class="spin"></span> Searching Apple Music and MusicBrainz…');$('f-out').innerHTML='';
   try{
@@ -1238,7 +1238,7 @@ $('f-out').addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.rem
 $('f-q').addEventListener('input',updFind);
 $('f-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch()}});
 $('f-out').addEventListener('click',e=>{const b=e.target.closest('.fres');if(b){openResult(+b.dataset.fi,b);return}const im=e.target.closest('[data-imp]');if(im)importArrangement($('fd-list')._direct[+im.dataset.imp],im)});
-if(!NET)fStatus(`Full song search runs in the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/stagesheet</a>). Here, the links open chord sites to copy from.`);
+if(!NET)fStatus(`Full song search runs in the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/StageSheet</a>). Here, the links open chord sites to copy from.`);
 updFind();
 
 /* ---------- audio: transcription import, local audio store, synced playback ---------- */
@@ -1254,7 +1254,7 @@ function setTStage(stage,f,text){
 }
 $('t-file').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
-  if(!NET){$('t-text').textContent='';$('t-prog').classList.add('hide');toast('Transcription runs in the Home Screen app');$('t-note').innerHTML=`Transcribing needs the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/stagesheet</a>), because Claude pages can't download the speech model.`;return}
+  if(!NET){$('t-text').textContent='';$('t-prog').classList.add('hide');toast('Transcription runs in the Home Screen app');$('t-note').innerHTML=`Transcribing needs the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/StageSheet</a>), because Claude pages can't download the speech model.`;return}
   if(!window.SSTranscribe){toast('Transcriber did not load');return}
   $('t-go-row').classList.add('hide');$('t-cancel').classList.remove('hide');
   $('t-prog').innerHTML=`${Object.entries(tStage).map(([k,v])=>`<span class="tst" data-st="${k}">${v}</span>`).join('')}<div class="tbar"><i id="t-bar"></i></div><div class="status" id="t-text"></div>`;
