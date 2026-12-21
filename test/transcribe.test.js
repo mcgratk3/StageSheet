@@ -37,3 +37,20 @@ test('noise tokens are dropped and empty audio is reported',()=>{
   const r=T.wordsToSheet([{text:'[Music]',start:0,end:3},{text:'♪',start:3,end:4}],[]);
   assert.equal(r.body,'');assert.match(r.flags[0].reason,/No singing/);
 });
+test('chords from a recording land on timed lyrics',()=>{
+  const body='First line of the song\nSecond line here\n\n# Chorus\nSing it out';
+  const sync=[{t:10,text:'First line of the song'},{t:13,text:'Second line here'},{t:20,text:'Sing it out'}];
+  const chords=[{t:2,name:'Am'},{t:4,name:'F'},{t:9.8,name:'C'},{t:11.3,name:'G'},{t:13,name:'Am'},{t:20,name:'F'}];
+  const r=T.addChordsToBody(body,sync,chords);
+  const L=r.body.split('\n');
+  assert.equal(L[0],'# Intro');
+  assert.match(r.body,/\[C\]First line of \[G\]the song/);
+  assert.match(r.body,/\[Am\]Second line here/);
+  assert.match(r.body,/# Chorus\n\[F\]Sing it out/);
+  assert.equal(r.matched,3);
+});
+test('existing chords are kept unless replacing',()=>{
+  const r=T.addChordsToBody('[D]Hello world',[{t:1,text:'Hello world'}],[{t:1,name:'G'}]);
+  assert.equal(r.body,'[D]Hello world');
+  assert.equal(T.addChordsToBody('[D]Hello world',[{t:1,text:'Hello world'}],[{t:1,name:'G'}],{replace:true}).body,'[G]Hello world');
+});

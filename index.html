@@ -370,7 +370,7 @@ button.small{min-height:40px;font-size:14px}
           <textarea id="e-body" rows="18" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
           <div class="row" style="margin-top:6px"><button id="e-convert">Convert chord lines</button></div>
           </div>
-          <div class="row" style="margin-top:12px"><label class="filepick" for="e-audio">Attach a recording<input type="file" id="e-audio" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg"></label><span class="status" id="e-audio-st"></span></div>
+          <div class="row" style="margin-top:12px"><label class="filepick" for="e-audio">Attach a recording<input type="file" id="e-audio" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg"></label><label class="filepick" for="e-chordrec" id="e-chordrec-l">Add chords from a recording<input type="file" id="e-chordrec" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg"></label><span class="status" id="e-audio-st"></span></div>
           <div class="row" style="margin-top:8px"><button id="e-dup">Save a copy as a new arrangement</button><button id="e-src" class="hide" aria-expanded="false">Original import</button></div>
           <div class="exp" id="x-src"><div><div class="card"><div class="row"><span class="status grow" id="src-info"></span><button id="src-reparse">Re-parse original</button></div><pre class="tab" id="src-raw" style="max-height:30vh;overflow:auto;margin-top:8px"></pre></div></div></div>
           <h3 style="margin:18px 0 0;font-size:18px">Hooks</h3>
@@ -1224,7 +1224,7 @@ async function openResult(i,btn){
     const direct=r.results.filter(x=>x.directImport),linked=r.results.filter(x=>!x.directImport);
     $('fd-st').textContent=(direct.length?`${direct.length} importable`:'No importable lyrics found')+(r.errors.length?' · '+r.errors.map(e=>e.provider+" didn't answer").join(', '):'');
     $('fd-list').innerHTML=direct.map((a,j)=>`<div class="arr"><div class="row"><span class="grow"><b>${esc(a.title)}</b> · ${esc(a.artist)}${a.album?' · '+esc(a.album):''}<br><span class="a">${esc(a.source)} · ${esc(a.type)}${a.duration?' · '+esc(a.duration):''}</span></span><button class="pri" data-imp="${j}">Import</button></div>${a.preview?`<pre class="tab small">${esc(a.preview)}…</pre>`:''}</div>`).join('')
-      +`<div class="status" style="margin:10px 0 4px">Chord and tab sites (open, copy what you need, paste below):</div><div class="row">${linked.map(a=>`<a class="btnlink" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" title="${esc(a.type)}">${esc(a.source)}</a>`).join('')}</div>`;
+      +(direct.length?`<div class="status" style="margin-top:6px">These are lyrics only. To add chords after importing: in the editor, tap <b>Add chords from a recording</b> (any audio file of the song), or copy a chord sheet from a site below and paste it.</div>`:'')+`<div class="status" style="margin:10px 0 4px">Chord and tab sites (open, copy what you need, paste below):</div><div class="row">${linked.map(a=>`<a class="btnlink" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" title="${esc(a.type)}">${esc(a.source)}</a>`).join('')}</div>`;
     $('fd-list')._direct=direct;
   }catch(e){$('fd-st').textContent='Lookup failed: '+(e.message||e)}
 }
@@ -1278,6 +1278,23 @@ $('t-file').onchange=async e=>{
 };
 $('t-cancel').onclick=()=>{SSTranscribe.cancel();setTStage('transcribe',0,'Cancelled');$('t-go-row').classList.remove('hide');$('t-cancel').classList.add('hide')};
 /* attach a recording to the song being edited */
+$('e-chordrec').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value='';
+  const st=$('e-audio-st'),cur=readEditor();
+  if(!cur.sync||!cur.sync.length){st.textContent='This needs lyrics with timings (imported from LRCLIB). For other songs, use Import → From a recording.';return}
+  try{
+    st.innerHTML='<span class="spin"></span> Reading the audio…';
+    const {pcm}=await SSTranscribe.decode(f,16000);
+    const m=await SSAnalysis.analyze(pcm,16000,p=>{st.innerHTML=`<span class="spin"></span> Listening for chords… ${Math.round(p*100)}%`});
+    const r=SSTranscribe.addChordsToBody($('e-body').value,cur.sync,m.chords,{replace:true});
+    if(typeof snap==='function')snap();
+    $('e-body').value=r.body;
+    if(!$('e-key').value&&m.key){$('e-key').value=m.key;$('e-key').dataset.prev=m.key}
+    if(!$('e-bpm').value&&m.bpm)$('e-bpm').value=m.bpm;if(!$('e-time').value&&m.time)$('e-time').value=m.time;
+    pendingAudio=f;if(vMode==='vis'){visLoad();visRender();visPalette()}preview();
+    st.textContent=`Placed ${r.placed} chords on ${r.matched} lines (key ${m.key}, ${m.bpm} bpm). They're guesses, so check them by ear. Undo reverts.`;
+  }catch(err){st.textContent='Could not read that audio: '+(err.message||err)}
+};
 $('e-audio').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';pendingAudio=f;$('e-audio-st').textContent='Recording attached: '+f.name+' (saved on this device when you tap Save)'};
 async function refreshAudioStatus(id){const el=$('e-audio-st');if(!el)return;el.textContent='';if(!id)return;const b=await IDB.get(id);if(b&&edId===id)el.textContent='Recording saved on this device'+(b.name?': '+b.name:'')}
 /* perform: audio bar + tap a line to jump */

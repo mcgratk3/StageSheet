@@ -100,6 +100,52 @@
     function progression(cs) { const names = []; cs.forEach(c => { if (names[names.length - 1] !== c.name) names.push(c.name) }); return '| ' + names.slice(0, 16).map(n => '[' + n + ']').join(' | ') + ' |' }
   }
 
+
+  /* Put detected chords onto lyrics that already have line timings (e.g. LRCLIB timed lyrics).
+     Words inside a timed line are spread over the line's sung time (about 0.42 s a word, never
+     past the next line). Existing chords are kept unless replace is true. */
+  function addChordsToBody(body, sync, chords, { replace = false } = {}) {
+    const C = chords.filter(c => c.name && c.name !== 'N').sort((a, b) => a.t - b.t);
+    const norm = t => String(t || '').toLowerCase().replace(/\[[^\]]*\]/g, '').replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    const lines = String(body || '').split('\n');
+    const S = [...sync].sort((a, b) => a.t - b.t);
+    let k = 0, placed = 0, matched = 0;
+    const out = lines.map(raw => {
+      const plain = raw.replace(/\[[^\]]*\]/g, '');
+      if (!plain.trim() || /^\s*(#|\{)/.test(raw)) return raw;
+      let hit = -1;
+      for (let j = k; j < Math.min(S.length, k + 6); j++) { const a = norm(S[j].text), b = norm(plain); if (a && (a === b || a.startsWith(b.slice(0, 12)) || b.startsWith(a.slice(0, 12)))) { hit = j; break } }
+      if (hit < 0) return raw;
+      k = hit + 1; matched++;
+      const t0 = S[hit].t, tNext = S[hit + 1] ? S[hit + 1].t : t0 + 6;
+      // word start positions in the plain text
+      const words = [...plain.matchAll(/\S+/g)].map(m => ({ pos: m.index }));
+      if (!words.length) return raw;
+      const per = Math.min(0.42, Math.max(0.15, (tNext - t0 - 0.2) / words.length));
+      words.forEach((w, i) => { w.t = t0 + i * per });
+      const from = t0 - (hit === 0 ? 1.2 : 0.3), to = tNext - 0.3;
+      const marks = new Map();
+      for (const c of C) if (c.t >= from && c.t < to) {
+        let w = words[0]; for (const x of words) if (x.t <= c.t + 0.1) w = x;
+        marks.set(w.pos, c.name);
+      }
+      // carry the chord sounding at the start of the line if none lands on its first word
+      if (!marks.has(words[0].pos)) { const before = C.filter(c => c.t < from).pop(); if (before && !marks.size) marks.set(words[0].pos, before.name) }
+      if (!marks.size) return raw;
+      if (!replace && /\[[^\]]+\]/.test(raw)) return raw;
+      let txt = plain;
+      [...marks.entries()].sort((a, b) => b[0] - a[0]).forEach(([pos, name]) => { txt = txt.slice(0, pos) + '[' + name + ']' + txt.slice(pos); placed++ });
+      return txt;
+    });
+    let result = out.join('\n');
+    const first = S.length ? S[0].t : 0, intro = C.filter(c => c.t < first - 0.5);
+    if (intro.length && first > 4 && !/^# Intro/m.test(result)) {
+      const names = []; intro.forEach(c => { if (names[names.length - 1] !== c.name) names.push(c.name) });
+      result = '# Intro\n| ' + names.slice(0, 12).map(n => '[' + n + ']').join(' | ') + ' |\n\n' + result;
+    }
+    return { body: result, placed, matched };
+  }
+
   /* ---------------- browser runner ---------------- */
   const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
   const MODELS = { fast: 'onnx-community/whisper-base_timestamped', accurate: 'onnx-community/whisper-small_timestamped' };
@@ -197,5 +243,5 @@
     const sheet = wordsToSheet(words, music ? music.chords : []);
     return { ...sheet, words, music, duration, model, device: ld.device };
   }
-  return { wordsToSheet, transcribeFile, cancel, decode, MODELS };
+  return { wordsToSheet, addChordsToBody, transcribeFile, cancel, decode, MODELS };
 });
