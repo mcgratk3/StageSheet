@@ -168,6 +168,18 @@ pre.tab{font:14px/1.35 ui-monospace,Menlo,monospace;background:var(--panel);bord
 .sheet .note{font-style:italic;color:var(--mute);font-size:calc(var(--ly)*.7);margin:.2em 0}
 .filepick{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:10px;border:1px dashed var(--line);background:var(--panel);cursor:pointer;font-weight:700;margin:0;color:var(--ink)}
 .filepick input{display:none}
+/* search */
+.fout{display:grid;gap:6px;margin-top:8px}
+.fres{display:flex;gap:12px;align-items:center;text-align:left;padding:8px;min-height:72px;background:var(--bg)}
+.fres img,.noart{width:56px;height:56px;border-radius:8px;object-fit:cover;flex:none;background:var(--panel);display:grid;place-items:center;color:var(--mute)}
+.fres .a{color:var(--mute);font-size:13px}
+.fdetail{border:1px solid var(--acc);border-radius:14px;padding:12px;background:var(--panel)}
+.arr{border-top:1px solid var(--line);padding:8px 0}
+.arr .a{color:var(--mute);font-size:13px}
+pre.tab.small{font-size:12px;max-height:6em;overflow:hidden}
+.btnlink.small{min-height:36px;font-size:13px;padding:0 10px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px}
+@keyframes spin{to{transform:rotate(360deg)}}
 /* setlist reorder */
 .grip{display:grid;place-items:center;width:36px;height:44px;margin-left:-10px;color:var(--mute);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;border-radius:8px}
 .grip:hover{background:var(--bg);color:var(--ink)}
@@ -244,9 +256,10 @@ button.small{min-height:40px;font-size:14px}
       <button id="b-import" aria-expanded="false">Import</button>
     </div>
     <div class="exp" id="x-import"><div><div class="card">
-      <label for="f-q">Find free chords online</label>
-      <div class="row" style="margin-top:4px"><input id="f-q" class="grow" type="search" placeholder="Song title and artist" style="flex-basis:200px" enterkeyhint="search"><a class="btnlink" id="f-ug" href="https://www.ultimate-guitar.com/" target="_blank" rel="noopener">Ultimate Guitar</a><a class="btnlink" id="f-web" href="https://duckduckgo.com/" target="_blank" rel="noopener">Web search</a></div>
-      <p class="help">Opens the results in Safari. On the chord page, select the chords and lyrics, copy, come back and paste below. Chord lines, [Verse] labels, Capo and Key lines are picked up.</p>
+      <label for="f-q">Find a song</label>
+      <div class="row" style="margin-top:4px"><input id="f-q" class="grow" type="search" placeholder="Title, artist, album, or a Spotify / YouTube / Apple Music link" style="flex-basis:240px" enterkeyhint="search" autocapitalize="off"><button id="f-go" class="pri">Search</button><a class="btnlink" id="f-ug" href="https://www.ultimate-guitar.com/" target="_blank" rel="noopener">Ultimate Guitar</a><a class="btnlink" id="f-web" href="https://duckduckgo.com/" target="_blank" rel="noopener">Web</a></div>
+      <div class="status" id="f-status" style="margin-top:6px"></div>
+      <div id="f-out" class="fout"></div>
       <div class="row" style="margin-top:12px"><label class="filepick" for="i-file">Open a file…<input type="file" id="i-file" accept=".txt,.cho,.chordpro,.chopro,.crd,.pro,.text,.pdf,text/plain,application/pdf"></label><span class="status" id="i-fileinfo">TXT, ChordPro or a PDF with text</span></div>
       <p class="help" style="margin-top:12px">Or from Notes: open a song, Select All, Copy, paste here. First line becomes the title (“Title - Artist” works). Chord lines above lyrics get moved onto the right syllables. Several songs at once: put a line with <code>---</code> between them.</p>
       <textarea id="i-txt" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Song title - Artist&#10;&#10;Verse 1&#10;G        C&#10;Words of the song"></textarea>
@@ -358,6 +371,7 @@ button.small{min-height:40px;font-size:14px}
 
 
 <script src="parser.js"></script>
+<script src="providers.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -605,7 +619,7 @@ function stagger(el){if(!el)return;[...el.children].forEach((c,i)=>c.style.setPr
 let tt;function toast(m){let t=document.querySelector('.toast');if(!t){t=document.createElement('div');t.className='toast';document.body.append(t)}t.textContent=m;clearTimeout(tt);tt=setTimeout(()=>t.remove(),2600)}
 
 /* ---------- editor ---------- */
-let edId=null,edHooks=[],edSource=null,edGroup='';
+let edId=null,edHooks=[],edSource=null,edGroup='',edExtra={};
 function renderSource(){const b=$('e-src');if(!b)return;b.classList.toggle('hide',!edSource);toggleExp('x-src',b,false);if(edSource){$('src-info').textContent=`Imported ${edSource.filename?'from '+edSource.filename+' ':''}as ${edSource.format||'text'}${edSource.url?' · '+edSource.url:''}`;$('src-raw').textContent=edSource.raw||''}}
 function openEditor(id,draft,from){
   const s=draft||(id?{...getSong(id)}:{title:'',artist:'',key:'',capo:'',bpm:'',body:'',hooks:[],pin:''});
@@ -615,7 +629,7 @@ function openEditor(id,draft,from){
   $('e-h').textContent=edId?'Edit song':'New song';
   $('e-del').classList.toggle('hide',!edId);
   for(const f of['title','artist','key','capo','bpm','time','arr','body'])$('e-'+f).value=s[f]||'';
-  edSource=s.source||null;edGroup=s.grp||'';renderSource();
+  edSource=s.source||null;edGroup=s.grp||'';edExtra={album:s.album||'',sync:s.sync||undefined};renderSource();
   $('e-key').dataset.prev=s.key||'';
   renderHooks(s.pin||'');
   $('editor').classList.remove('hide');
@@ -631,7 +645,7 @@ function renderHooks(pin){
 }
 function readEditor(){
   const base=edId?songs[edId]||{}:{};
-  return{...DEF,...base,id:edId,title:$('e-title').value.trim()||'Untitled',artist:$('e-artist').value.trim(),key:$('e-key').value.trim(),capo:$('e-capo').value.trim(),bpm:$('e-bpm').value.trim(),time:$('e-time').value.trim(),arr:$('e-arr').value.trim(),grp:edGroup||undefined,source:edSource||undefined,body:$('e-body').value,hooks:edHooks.map(h=>({...h})),pin:$('e-pin').value};
+  return{...DEF,...edExtra,...base,id:edId,title:$('e-title').value.trim()||'Untitled',artist:$('e-artist').value.trim(),key:$('e-key').value.trim(),capo:$('e-capo').value.trim(),bpm:$('e-bpm').value.trim(),time:$('e-time').value.trim(),arr:$('e-arr').value.trim(),grp:edGroup||undefined,source:edSource||undefined,body:$('e-body').value,hooks:edHooks.map(h=>({...h})),pin:$('e-pin').value};
 }
 function preview(){const s=readEditor();const el=$('e-prev');const pin=s.hooks.find(h=>h.id===s.pin);el.innerHTML=(pin?`<div style="margin-bottom:10px">${hookHTML(pin)}</div>`:'')+renderBody(s);applySize(el,{...s,cols:1})}
 function closeEditor(){edId=null;shrinkTo($('editor'),()=>$('editor').classList.add('hide'))}
@@ -1147,8 +1161,64 @@ function countIn(n,done){
   o.onclick=()=>{clearTimeout(o._t);o.classList.add('hide')};
 }
 
-function updFind(){const q=$('f-q').value.trim();$('f-ug').href=q?'https://www.ultimate-guitar.com/search.php?search_type=title&value='+encodeURIComponent(q):'https://www.ultimate-guitar.com/';$('f-web').href='https://duckduckgo.com/?q='+encodeURIComponent((q||'')+' chords lyrics')}
-$('f-q').addEventListener('input',updFind);$('f-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('f-ug').click()}});updFind();
+/* ---------- song search & discovery (needs outside network: works in the Home Screen app) ---------- */
+const NET=!window.claude;  // Claude pages can't reach other sites; the GitHub Pages copy can
+const OFFLINE_URL='https://mcgratk3.github.io/stagesheet/';
+const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
+let fSong=null,fBusy=0;
+function fStatus(html){$('f-status').innerHTML=html}
+function updFind(){const q=$('f-q').value.trim(),P=window.SSProviders;const s=P?P.parseQuery(q):{};const t=s.title?{title:s.title,artist:s.artist}:{title:q,artist:''};$('f-ug').href='https://www.ultimate-guitar.com/search.php?search_type=title&value='+encodeURIComponent(q);$('f-web').href='https://duckduckgo.com/?q='+encodeURIComponent((q||'')+' chords lyrics')}
+async function runSearch(){
+  const q=$('f-q').value.trim();if(!q){pulse($('f-q'));return}
+  if(!NET){fStatus(`Song search needs the Home Screen app, because Claude pages can't reach music sites. Open <a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/stagesheet</a>, or use the links on the right.`);return}
+  if(!navigator.onLine){fStatus('You are offline. Search needs a connection.');return}
+  const my=++fBusy;fStatus('<span class="spin"></span> Searching Apple Music and MusicBrainz…');$('f-out').innerHTML='';
+  try{
+    const r=await SSProviders.searchSongs(q);if(my!==fBusy)return;
+    const errs=r.errors.map(e=>`${esc(e.provider)} didn't answer`).join(' · ');
+    fStatus([r.note?esc(r.note):'',r.results.length?`${r.results.length} result${r.results.length>1?'s':''}`:'No songs found. Try the title and artist, or check the spelling.',errs].filter(Boolean).join(' · '));
+    $('f-out').innerHTML=r.results.map((s,i)=>`<button class="fres" data-fi="${i}">${safeUrl(s.artwork)?`<img src="${esc(s.artwork)}" alt="" loading="lazy">`:'<span class="noart">♪</span>'}<span class="grow"><b>${esc(s.title)}</b><br><span class="a">${esc(s.artist)}${s.album?' · '+esc(s.album):''}</span><br><span class="a">${[s.duration,s.released,s.genre].filter(Boolean).map(esc).join(' · ')}</span></span></button>`).join('');
+    $('f-out')._res=r.results;stagger($('f-out'));
+  }catch(e){if(my===fBusy)fStatus('Search failed: '+esc(e.message||e)+'. Check your connection and try again.')}
+}
+async function openResult(i,btn){
+  const s=$('f-out')._res[i];fSong=s;
+  document.querySelectorAll('.fdetail').forEach(d=>d.remove());
+  const d=document.createElement('div');d.className='fdetail card';
+  d.innerHTML=`<div class="row"><span class="grow"><b>${esc(s.title)}</b> · ${esc(s.artist)}</span>${s.links.filter(l=>safeUrl(l.url)).map(l=>`<a class="btnlink small" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><button class="pri" id="fd-blank">Start a sheet for this song</button><span class="status grow" id="fd-st"><span class="spin"></span> Looking for lyrics, chords and tabs…</span></div>
+  <div id="fd-list"></div>`;
+  btn.after(d);
+  if(!RM.matches&&d.animate)d.animate([{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
+  $('fd-blank').onclick=e=>{pulse(e.currentTarget);toggleExp('x-import',$('b-import'),false);openEditor(null,{...DEF,title:s.title,artist:s.artist,album:s.album,body:'',hooks:[],pin:'',id:null,source:{format:'metadata',url:(s.links[0]||{}).url||'',provider:s.provider,raw:'',importedAt:Date.now()}},e.currentTarget)};
+  try{
+    const r=await SSProviders.searchArrangements({title:s.title,artist:s.artist});
+    if(fSong!==s)return;
+    const direct=r.results.filter(x=>x.directImport),linked=r.results.filter(x=>!x.directImport);
+    $('fd-st').textContent=(direct.length?`${direct.length} importable`:'No importable lyrics found')+(r.errors.length?' · '+r.errors.map(e=>e.provider+" didn't answer").join(', '):'');
+    $('fd-list').innerHTML=direct.map((a,j)=>`<div class="arr"><div class="row"><span class="grow"><b>${esc(a.title)}</b> · ${esc(a.artist)}${a.album?' · '+esc(a.album):''}<br><span class="a">${esc(a.source)} · ${esc(a.type)}${a.duration?' · '+esc(a.duration):''}</span></span><button class="pri" data-imp="${j}">Import</button></div>${a.preview?`<pre class="tab small">${esc(a.preview)}…</pre>`:''}</div>`).join('')
+      +`<div class="status" style="margin:10px 0 4px">Chord and tab sites (open, copy what you need, paste below):</div><div class="row">${linked.map(a=>`<a class="btnlink" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" title="${esc(a.type)}">${esc(a.source)}</a>`).join('')}</div>`;
+    $('fd-list')._direct=direct;
+  }catch(e){$('fd-st').textContent='Lookup failed: '+(e.message||e)}
+}
+async function importArrangement(a,btn){
+  btn.disabled=true;const old=btn.textContent;btn.innerHTML='<span class="spin"></span>';
+  try{
+    const prov=SSProviders.arrangementProviders.find(p=>p.id===a.provider);
+    const c=await prov.getArrangementContent(a.id);
+    pulse(btn);toggleExp('x-import',$('b-import'),false);
+    openEditor(null,{...DEF,title:c.title||fSong.title,artist:c.artist||fSong.artist,album:c.album||'',body:c.body,sync:c.sync,source:c.source,hooks:[],pin:'',id:null},btn);
+    toast(c.attribution?c.attribution.text:'Imported');
+  }catch(e){toast(e.message||'Import failed')}finally{btn.disabled=false;btn.textContent=old}
+}
+$('f-go').onclick=runSearch;
+$('f-out').addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true);
+$('f-q').addEventListener('input',updFind);
+$('f-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch()}});
+$('f-out').addEventListener('click',e=>{const b=e.target.closest('.fres');if(b){openResult(+b.dataset.fi,b);return}const im=e.target.closest('[data-imp]');if(im)importArrangement($('fd-list')._direct[+im.dataset.imp],im)});
+if(!NET)fStatus(`Full song search runs in the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/stagesheet</a>). Here, the links open chord sites to copy from.`);
+updFind();
+
 /* magnetic buttons on mouse/trackpad: they lean toward the pointer */
 if(matchMedia('(pointer:fine)').matches&&!RM.matches){
   let mb=null;
