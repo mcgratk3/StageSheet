@@ -175,6 +175,15 @@ pre.tab{font:14px/1.35 ui-monospace,Menlo,monospace;background:var(--panel);bord
 .fres .a{color:var(--mute);font-size:13px}
 .fdetail{border:1px solid var(--acc);border-radius:14px;padding:12px;background:var(--panel)}
 .arr{border-top:1px solid var(--line);padding:8px 0}
+.fres .srcs{font-size:11px;align-self:flex-start;text-align:right;max-width:30%}
+.srcsec{margin-top:16px;border-top:1px solid var(--line);padding-top:8px}
+.srcsec h4{margin:10px 0 2px;font-size:15px;color:var(--mute);font-weight:600}
+.srow{border-bottom:1px solid var(--line);padding:4px 0 8px}
+.srow .a{color:var(--mute);font-size:13px}
+.srow .tg{margin:6px 0 2px}
+.skey input{font-size:14px}
+.sst{font-size:12px;padding:1px 7px;border-radius:99px;background:var(--panel);color:var(--mute);vertical-align:1px}
+.sst.on{color:#3fb950}.sst.needs{color:#f2c14e}
 .arr .a{color:var(--mute);font-size:13px}
 pre.tab.small{font-size:12px;max-height:6em;overflow:hidden}
 .btnlink.small{min-height:36px;font-size:13px;padding:0 10px}
@@ -274,7 +283,9 @@ button.small{min-height:40px;font-size:14px}
       <div class="row" style="margin-top:4px"><input id="f-q" class="grow" type="search" placeholder="Title, artist, album, or a Spotify / YouTube / Apple Music link" style="flex-basis:240px" enterkeyhint="search" autocapitalize="off"><button id="f-go" class="pri">Search</button><a class="btnlink" id="f-ug" href="https://www.ultimate-guitar.com/" target="_blank" rel="noopener">Ultimate Guitar</a><a class="btnlink" id="f-web" href="https://duckduckgo.com/" target="_blank" rel="noopener">Web</a></div>
       <div class="status" id="f-status" style="margin-top:6px"></div>
       <div id="f-out" class="fout"></div>
-      <div class="row" style="margin-top:12px"><label class="filepick" for="i-file">Open a file…<input type="file" id="i-file" accept=".txt,.cho,.chordpro,.chopro,.crd,.pro,.text,.pdf,text/plain,application/pdf"></label><span class="status" id="i-fileinfo">TXT, ChordPro or a PDF with text</span></div>
+      <div class="row" style="margin-top:12px"><label class="filepick" for="i-file">Open a file…<input type="file" id="i-file" accept=".txt,.cho,.chordpro,.chopro,.crd,.pro,.text,.lrc,.pdf,text/plain,application/pdf"></label><span class="status" id="i-fileinfo">TXT, ChordPro, LRC or a PDF with text</span></div>
+      <div class="row" style="margin-top:10px"><input id="l-url" class="grow" type="url" inputmode="url" placeholder="Import from a link: a ChordPro file, text file or song page" style="flex-basis:240px" autocapitalize="off" enterkeyhint="go"><button id="l-go">Import link</button></div>
+      <div class="status" id="l-st"></div>
       <div class="trow"><div class="row" id="t-go-row"><label class="filepick" for="t-file">From a recording…<input type="file" id="t-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.aiff,.aif"></label>
         <select id="t-q" style="width:auto" aria-label="Quality"><option value="fast">Fast (about 80 MB, once)</option><option value="accurate">Accurate (about 250 MB, once)</option></select>
         <select id="t-lang" style="width:auto" aria-label="Language"><option value="">Any language</option><option value="english">English</option><option value="spanish">Spanish</option><option value="french">French</option><option value="portuguese">Portuguese</option><option value="german">German</option><option value="italian">Italian</option></select>
@@ -392,8 +403,14 @@ button.small{min-height:40px;font-size:14px}
 </div>
 
 
+<script src="net.js"></script>
+<script src="sources.js"></script>
 <script src="parser.js"></script>
-<script src="providers.js"></script>
+<script src="normalize.js"></script>
+<script src="metadata.js"></script>
+<script src="discovery.js"></script>
+<script src="retrieval.js"></script>
+<script src="userimport.js"></script>
 <script src="analysis.js"></script>
 <script src="transcribe.js"></script>
 <script>
@@ -774,26 +791,28 @@ async function pdfText(file){
   const pages=[];for(let n=1;n<=doc.numPages;n++){$('i-fileinfo').textContent=`Reading page ${n} of ${doc.numPages}…`;const c=await (await doc.getPage(n)).getTextContent();pages.push(SSParse.linesFromPdfItems(c.items))}
   return pages.join('\n\n');
 }
+SSUserImport.setPdfReader(async(file)=>pdfText(file));
+const docToDraft=(d,extra={})=>({...DEF,title:d.title||'Untitled',artist:d.artist||'',album:d.album||'',key:d.key||'',capo:d.capo||'',bpm:d.bpm||'',time:d.time||'',body:d.body||'',sync:d.sync&&d.sync.length?d.sync:undefined,source:d.source,...extra,id:null,hooks:[],pin:''});
 $('i-file').onchange=async e=>{
   const f=e.target.files[0];if(!f)return;e.target.value='';
   $('i-fileinfo').textContent='Reading '+f.name+'…';
   try{
-    const isPdf=/\.pdf$/i.test(f.name)||f.type==='application/pdf';
-    const text=isPdf?await pdfText(f):await f.text();
-    if(!text.trim()){$('i-fileinfo').textContent=isPdf?'No text in that PDF. It may be a scan, so paste the words instead.':'That file is empty.';return}
-    const p=parseNotes(text,{filename:f.name,fallbackTitle:f.name.replace(/\.[^.]+$/,'')});const w=p._warn;delete p._warn;
+    const r=await SSUserImport.fromFile(f);
+    if(r.kind==='audio'){$('i-fileinfo').textContent='That is a recording, so it goes to From a recording below.';runTranscribe(f);return}
+    if(r.docs.length>1){for(const d of r.docs){const s={...docToDraft(d),bpm:d.bpm||'',id:uid(),updated:Date.now()};songs[s.id]=s;push('songs',s.id)}$('i-fileinfo').textContent=`Read ${r.docs.length} songs from ${f.name}`;libShown=false;renderAll();return}
+    const d=r.docs[0],w=d.warnings||[];
     $('i-fileinfo').textContent=`Read ${f.name}`+(w.length?` (${w.length} note${w.length>1?'s':''})`:'');
-    toggleExp('x-import',$('b-import'),false);openEditor(null,{...DEF,...p,id:null,hooks:[],pin:''},$('b-import'));
-  }catch(err){console.warn(err);$('i-fileinfo').textContent='Could not read that file: '+(err.message||err)}
+    toggleExp('x-import',$('b-import'),false);openEditor(null,docToDraft(d),$('b-import'));
+  }catch(err){console.warn(err);$('i-fileinfo').textContent=err.message||String(err)}
 };
 $('i-cancel').onclick=()=>toggleExp('x-import',$('b-import'),false);
 $('i-txt').oninput=()=>{const n=$('i-txt').value.split(/^\s*---+\s*$/m).filter(x=>x.trim()).length;$('i-info').textContent=n?`${n} song${n>1?'s':''} found`:''};
 $('i-go').onclick=e=>{
-  const chunks=$('i-txt').value.split(/^\s*---+\s*$/m).filter(x=>x.trim());if(!chunks.length){pulse($('i-txt'));return}
+  const docs=SSUserImport.fromText($('i-txt').value);if(!docs.length){pulse($('i-txt'));return}
   const done=()=>{$('i-txt').value='';$('i-info').textContent='';toggleExp('x-import',$('b-import'),false)};
-  if(chunks.length===1){const p=parseNotes(chunks[0]);const w=p._warn;delete p._warn;done();openEditor(null,{...DEF,...p,id:null,hooks:[],pin:''},e.currentTarget);if(w&&w.length)toast(w[0]);return}
-  for(const c of chunks){const p=parseNotes(c);delete p._warn;const s={...DEF,bpm:'',...p,id:uid(),hooks:[],pin:'',updated:Date.now()};songs[s.id]=s;push('songs',s.id)}
-  done();libShown=false;renderAll();toast(`Imported ${chunks.length} songs`);
+  if(docs.length===1){const d=docs[0];done();openEditor(null,docToDraft(d),e.currentTarget);if(d.warnings&&d.warnings.length)toast(d.warnings[0]);return}
+  for(const d of docs){const s={...docToDraft(d),bpm:d.bpm||'',id:uid(),updated:Date.now()};songs[s.id]=s;push('songs',s.id)}
+  done();libShown=false;renderAll();toast(`Imported ${docs.length} songs`);
 };
 const backupData=()=>JSON.stringify({app:'stagesheet',v:1,songs,sets,prefs});
 $('b-backup').onclick=e=>{toggleExp('x-import',$('b-import'),false);toggleExp('x-backup',e.currentTarget)};
@@ -902,7 +921,7 @@ function diatonic(){
   const st=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],q=minor?['m','dim','','m','m','','']:['','m','m','','','m','dim'];
   return st.map((s,i)=>trNote(root,s,flat)+q[i]);
 }
-function suggestions(){const u=songChords(),d=diatonic();return[...u,...d.filter(x=>!u.includes(x))].slice(0,14)}
+function suggestions(){const u=songChords(),h=(edSource&&edSource.heard)||[],d=diatonic();const out=[];for(const c of[...u,...h,...d])if(!out.includes(c))out.push(c);return out.slice(0,14)}
 function visPalette(){
   if(vMode!=='vis')return;
   $('v-pal').innerHTML=suggestions().map(c=>`<button class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join('')||'<span class="status">Set a key above to get chord suggestions.</span>';
@@ -1053,7 +1072,7 @@ $('e-key').addEventListener('change',e=>{
   if(k){shiftSong(k,e.target.value.trim());toast(`Chords moved ${k>0?'up':'down'} ${Math.abs(k)} semitone${Math.abs(k)>1?'s':''}`)}
 });
 $('e-src').onclick=e=>toggleExp('x-src',e.currentTarget);
-$('src-reparse').onclick=e=>{if(!edSource)return;if(!armed(e.currentTarget,'Tap again: replace lyrics and chords'))return;const r=edSource.format==='audio'&&edSource.audio&&window.SSTranscribe?SSTranscribe.wordsToSheet(edSource.audio.words,edSource.audio.chords):parseNotes(edSource.raw,{detectTitle:true});if(typeof snap==='function')snap();$('e-body').value=r.body;for(const f of['key','capo','bpm','time'])if(r[f]&&!$('e-'+f).value)$('e-'+f).value=r[f];if(vMode==='vis'){visLoad();visRender()}preview();toast('Re-parsed from the original')};
+$('src-reparse').onclick=e=>{if(!edSource)return;if(!armed(e.currentTarget,'Tap again: replace lyrics and chords'))return;const r=edSource.format==='audio'&&edSource.audio&&window.SSTranscribe?SSTranscribe.wordsToSheet(edSource.audio.words,edSource.audio.chords):SSNormalize.toDocument({raw:edSource.raw,format:/^html/.test(edSource.format)?'html':edSource.format==='lrc'?'lrc':'auto'});if(typeof snap==='function')snap();$('e-body').value=r.body;for(const f of['key','capo','bpm','time'])if(r[f]&&!$('e-'+f).value)$('e-'+f).value=r[f];if(vMode==='vis'){visLoad();visRender()}preview();toast('Re-parsed from the original')};
 $('e-dup').onclick=e=>{const cur=readEditor();if(!cur.id){cur.id=uid();cur.arr=cur.arr||'Original';cur.updated=Date.now();delete cur.sample;songs[cur.id]=cur;push('songs',cur.id)}const grp=cur.grp||cur.id;const n=Object.values(songs).filter(x=>x.grp===grp).length+1;
   if(cur.id&&songs[cur.id]&&!songs[cur.id].grp){songs[cur.id].grp=grp;songs[cur.id].arr=songs[cur.id].arr||'Original';songs[cur.id].updated=Date.now();push('songs',cur.id)}
   const c={...cur,id:uid(),grp,arr:'Arrangement '+Math.max(2,n),updated:Date.now()};songs[c.id]=c;push('songs',c.id);pulse(e.currentTarget);
@@ -1161,7 +1180,9 @@ function renderSettings(){
     <div class="row" style="margin-top:12px"><button id="set-reset" class="small">Reset all settings</button></div>
    </section>
   </div>
-  <div class="setprev"><div class="status" style="margin-bottom:4px">Preview</div><div class="sheet" id="set-prev"></div></div>`;
+  <div class="setprev"><div class="status" style="margin-bottom:4px">Preview</div><div class="sheet" id="set-prev"></div></div>
+  <section class="srcsec"><h3>Sources</h3><div id="set-src"></div></section>`;
+  renderSources();
   const pv=$('set-prev');pv.innerHTML=renderBody({body:'# Chorus\n[G]Here comes the [D]light a[Em]gain\nAnd [C]every word I [G]sing',tr:0});applySize(pv,{ly:prefs.ly,ch:prefs.ch});
 }
 $('b-set').onclick=e=>{const on=toggleExp('x-set',e.currentTarget);if(on)renderSettings();e.currentTarget.setAttribute('aria-pressed',String(on))};
@@ -1188,63 +1209,140 @@ function countIn(n,done){
   o.onclick=()=>{clearTimeout(o._t);o.classList.add('hide')};
 }
 
-/* ---------- song search & discovery (needs outside network: works in the Home Screen app) ---------- */
+/* ---------- song search & discovery (needs outside network: works in the Home Screen app) ----------
+ * Song lookup: SSMetadata · where arrangements exist: SSDiscovery · download what's allowed: SSRetrieval
+ * · turn it into a song: SSNormalize. Each source can be switched off in Settings > Sources. */
 const NET=!window.claude;  // Claude pages can't reach other sites; the GitHub Pages copy can
 const OFFLINE_URL='https://mcgratk3.github.io/StageSheet/';
+const OFFLINE_A=`<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/StageSheet</a>`;
 const safeUrl=u=>/^https:\/\//.test(u||'')?u:'';
 let fSong=null,fBusy=0;
 function fStatus(html){$('f-status').innerHTML=html}
-function updFind(){const q=$('f-q').value.trim(),P=window.SSProviders;const s=P?P.parseQuery(q):{};const t=s.title?{title:s.title,artist:s.artist}:{title:q,artist:''};$('f-ug').href='https://www.ultimate-guitar.com/search.php?search_type=title&value='+encodeURIComponent(q);$('f-web').href='https://duckduckgo.com/?q='+encodeURIComponent((q||'')+' chords lyrics')}
+function updFind(){const q=$('f-q').value.trim();$('f-ug').href='https://www.ultimate-guitar.com/search.php?search_type=title&value='+encodeURIComponent(q);$('f-web').href='https://duckduckgo.com/?q='+encodeURIComponent((q||'')+' chords lyrics')}
+const errText=errs=>errs.map(e=>`${esc(e.provider)} didn't answer`).join(' · ');
 async function runSearch(){
   const q=$('f-q').value.trim();if(!q){pulse($('f-q'));return}
-  if(!NET){fStatus(`Song search needs the Home Screen app, because Claude pages can't reach music sites. Open <a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/StageSheet</a>, or use the links on the right.`);return}
+  if(!NET){fStatus(`Song search needs the Home Screen app, because Claude pages can't reach music sites. Open ${OFFLINE_A}, or use the links on the right.`);return}
   if(!navigator.onLine){fStatus('You are offline. Search needs a connection.');return}
-  const my=++fBusy;fStatus('<span class="spin"></span> Searching Apple Music and MusicBrainz…');$('f-out').innerHTML='';
+  const pq=SSMetadata.parseQuery(q);
+  if(pq.kind==='url'&&pq.platform==='other'){$('l-url').value=q;importLink($('l-go'));fStatus('That is a web page, so StageSheet is importing it as a link below.');return}
+  const names=SSSources.list('metadata').map(p=>p.name);
+  const my=++fBusy;fStatus(`<span class="spin"></span> Searching ${esc(names.join(', ')||'…')}…`);$('f-out').innerHTML='';
   try{
-    const r=await SSProviders.searchSongs(q);if(my!==fBusy)return;
-    const errs=r.errors.map(e=>`${esc(e.provider)} didn't answer`).join(' · ');
-    fStatus([r.note?esc(r.note):'',r.results.length?`${r.results.length} result${r.results.length>1?'s':''}`:'No songs found. Try the title and artist, or check the spelling.',errs].filter(Boolean).join(' · '));
-    $('f-out').innerHTML=r.results.map((s,i)=>`<button class="fres" data-fi="${i}">${safeUrl(s.artwork)?`<img src="${esc(s.artwork)}" alt="" loading="lazy">`:'<span class="noart">♪</span>'}<span class="grow"><b>${esc(s.title)}</b><br><span class="a">${esc(s.artist)}${s.album?' · '+esc(s.album):''}</span><br><span class="a">${[s.duration,s.released,s.genre].filter(Boolean).map(esc).join(' · ')}</span></span></button>`).join('');
+    const r=await SSMetadata.searchSongs(pq);if(my!==fBusy)return;
+    fStatus([r.note?esc(r.note):'',r.results.length?`${r.results.length} result${r.results.length>1?'s':''}`:'No songs found. Try the title and artist, or check the spelling.',errText(r.errors)].filter(Boolean).join(' · '));
+    $('f-out').innerHTML=r.results.map((s,i)=>`<button class="fres" data-fi="${i}">${safeUrl(s.artwork)?`<img src="${esc(s.artwork)}" alt="" loading="lazy">`:'<span class="noart">♪</span>'}<span class="grow"><b>${esc(s.title)}</b><br><span class="a">${esc(s.artist)}${s.album?' · '+esc(s.album):''}</span><br><span class="a">${[s.duration,s.released,s.bpm?s.bpm+' bpm':'',s.genre].filter(Boolean).map(esc).join(' · ')}</span></span><span class="a srcs">${(s.providers||[s.provider]).map(id=>esc(SSMetadata.label(id))).join(' · ')}</span></button>`).join('');
     $('f-out')._res=r.results;stagger($('f-out'));
   }catch(e){if(my===fBusy)fStatus('Search failed: '+esc(e.message||e)+'. Check your connection and try again.')}
 }
 async function openResult(i,btn){
-  const s=$('f-out')._res[i];fSong=s;
+  let s=$('f-out')._res[i];fSong=s;
   document.querySelectorAll('.fdetail').forEach(d=>d.remove());
   const d=document.createElement('div');d.className='fdetail card';
-  d.innerHTML=`<div class="row"><span class="grow"><b>${esc(s.title)}</b> · ${esc(s.artist)}</span>${s.links.filter(l=>safeUrl(l.url)).map(l=>`<a class="btnlink small" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')}</div>
-  <div class="row" style="margin-top:8px"><button class="pri" id="fd-blank">Start a sheet for this song</button><span class="status grow" id="fd-st"><span class="spin"></span> Looking for lyrics, chords and tabs…</span></div>
+  d.innerHTML=`<div class="row"><span class="grow"><b>${esc(s.title)}</b> · ${esc(s.artist)}<span class="a" id="fd-meta"></span></span>${s.links.filter(l=>safeUrl(l.url)).map(l=>`<a class="btnlink small" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a>`).join('')}</div>
+  <div class="row" style="margin-top:8px"><button class="pri" id="fd-blank">Start a sheet for this song</button><button id="fd-prev" class="hide">Key &amp; chords from the preview</button><span class="status grow" id="fd-st"><span class="spin"></span> Looking for lyrics, chords and tabs…</span></div>
+  <div class="status" id="fd-an"></div>
   <div id="fd-list"></div>`;
   btn.after(d);
   if(!RM.matches&&d.animate)d.animate([{opacity:0,transform:'translateY(-6px)'},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
-  $('fd-blank').onclick=e=>{pulse(e.currentTarget);toggleExp('x-import',$('b-import'),false);openEditor(null,{...DEF,title:s.title,artist:s.artist,album:s.album,body:'',hooks:[],pin:'',id:null,source:{format:'metadata',url:(s.links[0]||{}).url||'',provider:s.provider,raw:'',importedAt:Date.now()}},e.currentTarget)};
+  const showMeta=()=>{$('fd-meta').textContent=[fSong.bpm?' · '+fSong.bpm+' bpm':'',fSong.analysis?' · key '+fSong.analysis.key:''].join('');$('fd-prev').classList.toggle('hide',!safeUrl(fSong.preview)||!!fSong.analysis)};
+  showMeta();
+  SSMetadata.enrich(s).then(e=>{if(fSong!==s)return;fSong=s=Object.assign(s,e);showMeta()}).catch(()=>{});
+  $('fd-blank').onclick=e=>{pulse(e.currentTarget);toggleExp('x-import',$('b-import'),false);const an=fSong.analysis||{};openEditor(null,{...DEF,title:s.title,artist:s.artist,album:s.album,key:an.key||'',bpm:String(s.bpm||an.bpm||''),body:'',hooks:[],pin:'',id:null,source:{format:'metadata',url:(s.links[0]||{}).url||'',provider:s.provider,raw:'',importedAt:Date.now(),...(an.chords?{heard:an.chords}:{})}},e.currentTarget)};
+  $('fd-prev').onclick=e=>analyzePreview(s,e.currentTarget);
   try{
-    const r=await SSProviders.searchArrangements({title:s.title,artist:s.artist});
+    const r=await SSDiscovery.searchArrangements({title:s.title,artist:s.artist,durationMs:s.durationMs});
     if(fSong!==s)return;
-    const direct=r.results.filter(x=>x.directImport),linked=r.results.filter(x=>!x.directImport);
+    const {direct,links}=r;
     $('fd-st').textContent=(direct.length?`${direct.length} importable`:'No importable lyrics found')+(r.errors.length?' · '+r.errors.map(e=>e.provider+" didn't answer").join(', '):'');
     $('fd-list').innerHTML=direct.map((a,j)=>`<div class="arr"><div class="row"><span class="grow"><b>${esc(a.title)}</b> · ${esc(a.artist)}${a.album?' · '+esc(a.album):''}<br><span class="a">${esc(a.source)} · ${esc(a.type)}${a.duration?' · '+esc(a.duration):''}</span></span><button class="pri" data-imp="${j}">Import</button></div>${a.preview?`<pre class="tab small">${esc(a.preview)}…</pre>`:''}</div>`).join('')
-      +(direct.length?`<div class="status" style="margin-top:6px">These are lyrics only. To add chords after importing: in the editor, tap <b>Add chords from a recording</b> (any audio file of the song), or copy a chord sheet from a site below and paste it.</div>`:'')+`<div class="status" style="margin:10px 0 4px">Chord and tab sites (open, copy what you need, paste below):</div><div class="row">${linked.map(a=>`<a class="btnlink" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" title="${esc(a.type)}">${esc(a.source)}</a>`).join('')}</div>`;
+      +(direct.length?`<div class="status" style="margin-top:6px">These are lyrics only. To add chords after importing: in the editor, tap <b>Add chords from a recording</b>, or copy a chord sheet from a site below and paste it.</div>`:'')
+      +(links.length?`<div class="status" style="margin:10px 0 4px">Chord and tab sites. They don't allow apps to copy from them, so open one, copy what you need, and paste it in Import:</div><div class="row">${links.map(a=>`<a class="btnlink" href="${esc(safeUrl(a.url))}" target="_blank" rel="noopener" title="${esc(a.type+'. '+(a.reason||''))}">${esc(a.source)}</a>`).join('')}</div>`:'');
     $('fd-list')._direct=direct;
   }catch(e){$('fd-st').textContent='Lookup failed: '+(e.message||e)}
+}
+/* 30-second catalogue preview → key, tempo, chord set (can't be lined up with lyrics: it's a random 30 s) */
+async function analyzePreview(s,btn){
+  const st=$('fd-an');btn.disabled=true;
+  try{
+    st.innerHTML='<span class="spin"></span> Downloading the preview…';
+    const buf=await SSRetrieval.fetchPreview(s.preview);
+    st.innerHTML='<span class="spin"></span> Listening…';
+    const {pcm}=await SSTranscribe.decode(new Blob([buf]),16000);
+    const m=await SSAnalysis.analyze(pcm,16000,p=>{st.innerHTML=`<span class="spin"></span> Listening… ${Math.round(p*100)}%`});
+    const set=[];for(const c of m.chords)if(c.name&&c.name!=='N'&&!set.includes(c.name))set.push(c.name);
+    s.analysis={key:m.key,bpm:m.bpm,chords:set.slice(0,8)};if(!s.bpm)s.bpm=m.bpm;
+    st.textContent=`From the preview: key ${m.key}, about ${m.bpm} bpm, chords heard ${set.slice(0,8).join(' ')||'none clear'}. These fill in the key and tempo when you import, and show up first in the chord picker. Guesses, so check by ear.`;
+    btn.classList.add('hide');$('fd-meta').textContent=` · ${s.bpm} bpm · key ${m.key}`;
+  }catch(e){st.textContent=e.message||String(e)}finally{btn.disabled=false}
 }
 async function importArrangement(a,btn){
   btn.disabled=true;const old=btn.textContent;btn.innerHTML='<span class="spin"></span>';
   try{
-    const prov=SSProviders.arrangementProviders.find(p=>p.id===a.provider);
-    const c=await prov.getArrangementContent(a.id);
+    const c=await SSRetrieval.getContent(a);
+    const an=fSong.analysis||{};
+    const d=SSNormalize.toDocument({...c,meta:{...c.meta,title:c.meta.title||fSong.title,artist:c.meta.artist||fSong.artist,bpm:fSong.bpm||an.bpm||''}});
     pulse(btn);toggleExp('x-import',$('b-import'),false);
-    openEditor(null,{...DEF,title:c.title||fSong.title,artist:c.artist||fSong.artist,album:c.album||'',body:c.body,sync:c.sync,source:c.source,hooks:[],pin:'',id:null},btn);
+    if(an.chords)d.source.heard=an.chords;openEditor(null,docToDraft(d,{key:an.key||d.key||''}),btn);
     toast(c.attribution?c.attribution.text:'Imported');
   }catch(e){toast(e.message||'Import failed')}finally{btn.disabled=false;btn.textContent=old}
 }
+/* user-supplied link: ChordPro / text / a song page that lets apps read it */
+async function importLink(btn){
+  const url=$('l-url').value.trim(),st=$('l-st');if(!url){pulse($('l-url'));return}
+  if(!NET){st.innerHTML=`Links import in the Home Screen app (${OFFLINE_A}), because Claude pages can't reach other sites. Here: open the page, copy, and paste below.`;return}
+  btn.disabled=true;st.innerHTML='<span class="spin"></span> Loading…';
+  try{
+    const c=await SSRetrieval.fetchUrl(url);
+    const d=SSNormalize.toDocument(c);
+    if(!d.body.trim()){st.textContent='No song text found on that page. Open it, copy the sheet, and paste it below.';return}
+    st.textContent='Imported from '+c.provider;$('l-url').value='';
+    toggleExp('x-import',$('b-import'),false);openEditor(null,docToDraft(d),btn);
+    if(d.warnings.length)toast(d.warnings[0]);
+  }catch(e){st.innerHTML=esc(e.message||String(e))+(safeUrl(e.url)?` <a href="${esc(e.url)}" target="_blank" rel="noopener">Open the page</a>`:'')}
+  finally{btn.disabled=false}
+}
+$('l-go').onclick=e=>importLink(e.currentTarget);
+$('l-url').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();importLink($('l-go'))}});
 $('f-go').onclick=runSearch;
 $('f-out').addEventListener('error',e=>{if(e.target.tagName==='IMG')e.target.remove()},true);
 $('f-q').addEventListener('input',updFind);
 $('f-q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch()}});
 $('f-out').addEventListener('click',e=>{const b=e.target.closest('.fres');if(b){openResult(+b.dataset.fi,b);return}const im=e.target.closest('[data-imp]');if(im)importArrangement($('fd-list')._direct[+im.dataset.imp],im)});
-if(!NET)fStatus(`Full song search runs in the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/StageSheet</a>). Here, the links open chord sites to copy from.`);
+if(!NET)fStatus(`Full song search runs in the Home Screen app (${OFFLINE_A}). Here, the links open chord sites to copy from.`);
 updFind();
+if(NET)SSMetadata.providers.spotify.handleRedirect().then(ok=>{if(ok){toast('Signed in to Spotify');$('b-set').click()}}).catch(e=>toast(e.message||'Spotify sign-in failed'));
+
+/* ---------- Settings > Sources: switch sources on/off, keys (this device only), your own chord sites ---------- */
+function renderSources(){
+  const el=$('set-src');if(!el)return;
+  const row=p=>{const st=SSSources.status(p),on=SSSources.isEnabled(p),k=SSSources.keysOf(p.id);
+    return `<div class="srow" data-sid="${esc(p.id)}"><label class="tg"><span class="grow"><b>${esc(p.name)}</b> <span class="sst ${st.state}">${esc(st.text)}</span><br><span class="a">${esc(p.about||'')}</span></span><input type="checkbox" data-sact="toggle" ${on?'checked':''}></label>
+      ${on&&p.needs?p.needs.map(n=>`<div class="row skey"><input class="grow" type="${n.secret?'password':'text'}" data-sact="key" data-key="${esc(n.key)}" value="${esc(k[n.key]||'')}" placeholder="${esc(n.label)}" autocomplete="off" autocapitalize="off" spellcheck="false"></div><div class="a">${esc(n.help||'')}</div>`).join(''):''}
+      ${on&&p.signIn&&!SSSources.missing(p).length?`<div class="row" style="margin-top:6px">${p.signIn.signedIn()?`<button class="small" data-sact="signout">Sign out of ${esc(p.name)}</button>`:`<button class="small pri" data-sact="signin">${esc(p.signIn.label)}</button>`}</div>`:''}
+      ${p.user?`<div class="row"><span class="a grow">${esc(p.url||'')}</span><button class="small ghost" data-sact="del">Remove</button></div>`:''}</div>`};
+  const tpl=SSSources.templates().map(t=>({...t,user:true,kind:'arrangement',about:t.kind+' · your link'}));
+  el.innerHTML=`${NET?'':`<p class="help">Sources work in the Home Screen app (${OFFLINE_A}). Settings here are saved on this device.</p>`}
+   <p class="help" style="margin-top:0">Keys and sign-ins stay on this device. They are not synced or included in backups.</p>
+   <div class="sgrid"><div><h4>Find a song</h4>${SSSources.list('metadata',{all:true}).map(row).join('')}</div>
+   <div><h4>Lyrics, chords and tabs</h4>${SSSources.list('arrangement',{all:true}).map(row).join('')}${tpl.map(row).join('')}
+    <h4 style="margin-top:14px">Add a chord site</h4><div class="row"><input id="tp-name" placeholder="Name" style="flex:1 1 90px"><input id="tp-url" class="grow" placeholder="https://site.com/search?q={query}" autocapitalize="off" spellcheck="false" style="flex:3 1 180px"><button id="tp-add" class="small">Add</button></div>
+    <div class="a">Use {query} (title and artist), {title} or {artist}. It shows up as a link next to each song.</div><div class="status" id="tp-st"></div></div></div>`;
+}
+$('set-body').addEventListener('change',e=>{
+  const el=e.target,act=el.dataset.sact;if(!act)return;const id=el.closest('[data-sid]').dataset.sid;
+  if(act==='toggle'){SSSources.setEnabled(id,el.checked);renderSources()}
+  if(act==='key'){SSSources.setKey(id,el.dataset.key,el.value);renderSources();toast('Saved on this device')}
+});
+$('set-body').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-sact]');
+  if(b&&b.tagName==='BUTTON'){const id=b.closest('[data-sid]').dataset.sid,p=SSSources.get(id);
+    if(b.dataset.sact==='del'){if(!armed(b,'Tap again to remove'))return;SSSources.removeTemplate(id);renderSources()}
+    if(b.dataset.sact==='signout'){p.signIn.signOut();renderSources()}
+    if(b.dataset.sact==='signin'){if(!NET){toast('Sign in from the Home Screen app');return}try{pulse(b);await p.signIn.start()}catch(err){toast(err.message||String(err))}}
+    return}
+  if(e.target.id==='tp-add'){try{SSSources.addTemplate({name:$('tp-name').value,url:$('tp-url').value});pulse(e.target);renderSources();toast('Chord site added')}catch(err){$('tp-st').textContent=err.message}}
+});
 
 /* ---------- audio: transcription import, local audio store, synced playback ---------- */
 const IDB=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((ok,no)=>{try{const r=indexedDB.open('stagesheet-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('audio');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
@@ -1257,8 +1355,8 @@ function setTStage(stage,f,text){
   el.querySelectorAll('[data-st]').forEach(r=>{const k=r.dataset.st,order=Object.keys(tStage);const done=order.indexOf(k)<order.indexOf(stage);r.classList.toggle('done',done);r.classList.toggle('now',k===stage)});
   $('t-bar').style.width=Math.round(f*100)+'%';$('t-text').textContent=text;
 }
-$('t-file').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;e.target.value='';
+$('t-file').onchange=e=>{const f=e.target.files[0];if(!f)return;e.target.value='';runTranscribe(f)};
+async function runTranscribe(f){
   if(!NET){$('t-text').textContent='';$('t-prog').classList.add('hide');toast('Transcription runs in the Home Screen app');$('t-note').innerHTML=`Transcribing needs the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/StageSheet</a>), because Claude pages can't download the speech model.`;return}
   if(!window.SSTranscribe){toast('Transcriber did not load');return}
   $('t-go-row').classList.add('hide');$('t-cancel').classList.remove('hide');
