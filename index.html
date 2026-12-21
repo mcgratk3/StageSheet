@@ -180,6 +180,20 @@ pre.tab.small{font-size:12px;max-height:6em;overflow:hidden}
 .btnlink.small{min-height:36px;font-size:13px;padding:0 10px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* transcription + audio */
+.trow{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.tprog{margin:10px 0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tst{font-size:13px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;color:var(--mute)}
+.tst.now{border-color:var(--acc);color:var(--ink);font-weight:700}
+.tst.done{background:var(--panel);color:var(--ink)}
+.tst.done::before{content:"✓ "}
+.tbar{flex-basis:100%;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.tbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+#abar{display:flex;gap:10px;align-items:center;padding:6px calc(12px + var(--sr)) 6px calc(12px + var(--sl));border-top:1px solid var(--line);background:var(--panel)}
+#abar input[type=range]{flex:1;height:36px}
+#a-play.on,#a-play[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+.sheet .timed{cursor:pointer;border-radius:6px}
+.sheet .cur{background:color-mix(in srgb,var(--acc) 16%,transparent);box-shadow:-6px 0 0 color-mix(in srgb,var(--acc) 16%,transparent)}
 /* setlist reorder */
 .grip{display:grid;place-items:center;width:36px;height:44px;margin-left:-10px;color:var(--mute);cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;border-radius:8px}
 .grip:hover{background:var(--bg);color:var(--ink)}
@@ -261,6 +275,12 @@ button.small{min-height:40px;font-size:14px}
       <div class="status" id="f-status" style="margin-top:6px"></div>
       <div id="f-out" class="fout"></div>
       <div class="row" style="margin-top:12px"><label class="filepick" for="i-file">Open a file…<input type="file" id="i-file" accept=".txt,.cho,.chordpro,.chopro,.crd,.pro,.text,.pdf,text/plain,application/pdf"></label><span class="status" id="i-fileinfo">TXT, ChordPro or a PDF with text</span></div>
+      <div class="trow"><div class="row" id="t-go-row"><label class="filepick" for="t-file">From a recording…<input type="file" id="t-file" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg,.opus,.aiff,.aif"></label>
+        <select id="t-q" style="width:auto" aria-label="Quality"><option value="fast">Fast (about 80 MB, once)</option><option value="accurate">Accurate (about 250 MB, once)</option></select>
+        <select id="t-lang" style="width:auto" aria-label="Language"><option value="">Any language</option><option value="english">English</option><option value="spanish">Spanish</option><option value="french">French</option><option value="portuguese">Portuguese</option><option value="german">German</option><option value="italian">Italian</option></select>
+        <label class="tg" style="margin:0"><input type="checkbox" id="t-an" checked> Guess key, tempo and chords</label></div>
+        <div class="row"><button id="t-cancel" class="hide">Cancel</button></div>
+        <div id="t-prog" class="tprog hide"></div><div class="status" id="t-note">MP3, WAV, M4A, FLAC and more. Runs on this device, and the audio is never uploaded. You get a draft to check: words, chords and sections are best guesses.</div></div>
       <p class="help" style="margin-top:12px">Or from Notes: open a song, Select All, Copy, paste here. First line becomes the title (“Title - Artist” works). Chord lines above lyrics get moved onto the right syllables. Several songs at once: put a line with <code>---</code> between them.</p>
       <textarea id="i-txt" rows="10" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="Song title - Artist&#10;&#10;Verse 1&#10;G        C&#10;Words of the song"></textarea>
       <div class="row" style="margin-top:10px"><span class="grow status" id="i-info"></span><button id="i-cancel" class="ghost">Close</button><button id="i-go" class="pri">Import</button></div>
@@ -309,6 +329,7 @@ button.small{min-height:40px;font-size:14px}
   </div></div></div>
   <div class="pager" id="pager"></div>
   <div id="countin" class="hide" role="status"></div>
+  <div id="abar" class="hide"><button id="a-play" aria-label="Play recording"><span class="ico"><svg class="a" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><svg class="b" viewBox="0 0 20 20"><rect x="5" y="4" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="11.5" y="4" width="3.5" height="12" rx="1" fill="currentColor"/></svg></span></button><input type="range" id="a-seek" min="0" max="1000" value="0" aria-label="Position"><span id="a-time" class="status">0:00</span><span class="status">Tap a line to jump</span></div>
   <div class="pfoot">
     <button id="p-prev" aria-label="Previous song">‹ Prev</button>
     <button id="play"><span class="ico"><svg class="a" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z" fill="currentColor"/></svg><svg class="b" viewBox="0 0 20 20"><rect x="5" y="4" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="11.5" y="4" width="3.5" height="12" rx="1" fill="currentColor"/></svg></span> <span id="play-l">Scroll</span></button>
@@ -349,7 +370,8 @@ button.small{min-height:40px;font-size:14px}
           <textarea id="e-body" rows="18" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
           <div class="row" style="margin-top:6px"><button id="e-convert">Convert chord lines</button></div>
           </div>
-          <div class="row" style="margin-top:12px"><button id="e-dup">Save a copy as a new arrangement</button><button id="e-src" class="hide" aria-expanded="false">Original import</button></div>
+          <div class="row" style="margin-top:12px"><label class="filepick" for="e-audio">Attach a recording<input type="file" id="e-audio" accept="audio/*,.mp3,.wav,.m4a,.aac,.flac,.ogg"></label><span class="status" id="e-audio-st"></span></div>
+          <div class="row" style="margin-top:8px"><button id="e-dup">Save a copy as a new arrangement</button><button id="e-src" class="hide" aria-expanded="false">Original import</button></div>
           <div class="exp" id="x-src"><div><div class="card"><div class="row"><span class="status grow" id="src-info"></span><button id="src-reparse">Re-parse original</button></div><pre class="tab" id="src-raw" style="max-height:30vh;overflow:auto;margin-top:8px"></pre></div></div></div>
           <h3 style="margin:18px 0 0;font-size:18px">Hooks</h3>
           <p class="help">Notes as letter + octave + length: <code>E4q G4q A4h | B4e A4e G4q</code>. Lengths: w h q e s, add <code>.</code> for dotted, <code>#</code> or <code>b</code> for sharps and flats, <code>rq</code> for a rest, <code>|</code> for a barline. Middle C is C4.</p>
@@ -372,6 +394,8 @@ button.small{min-height:40px;font-size:14px}
 
 <script src="parser.js"></script>
 <script src="providers.js"></script>
+<script src="analysis.js"></script>
+<script src="transcribe.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id);
@@ -516,7 +540,8 @@ function renderBody(song){
     const parts=[];let re=/\[([^\]]*)\]/g,last=0,cur={c:null,l:''};
     while((m=re.exec(s))){cur.l+=s.slice(last,m.index);parts.push(cur);cur={c:m[1],l:''};last=re.lastIndex}
     cur.l+=s.slice(last);parts.push(cur);
-    if(parts.length===1){out.push(`<div class="ln"><span class="ly">${esc(s)}</span></div>`);continue}
+    const plain=s.replace(/\[[^\]]*\]/g,'');
+    if(parts.length===1){out.push(`<div class="ln" data-txt="${esc(plain)}"><span class="ly">${esc(s)}</span></div>`);continue}
     if(parts.every(p=>!p.l.trim())){out.push(`<div class="cl">${parts.filter(p=>p.c!=null).map(p=>`<b class="ch">${esc(trChord(p.c,k,flat))}</b>`).join('')}</div>`);continue}
     const segs=[];
     for(const p of parts){
@@ -526,7 +551,7 @@ function renderBody(song){
       segs.push(`<span class="sg"><b class="ch${p.c!=null?'':' e'}">${p.c!=null?esc(trChord(p.c,k,flat)):' '}</b><span class="ly">${esc(first)||' '}</span></span>`);
       for(const w of words)segs.push(`<span class="sg"><b class="ch e"> </b><span class="ly">${esc(w)}</span></span>`);
     }
-    out.push(`<div class="ln">${segs.join('')}</div>`);
+    out.push(`<div class="ln" data-txt="${esc(plain)}">${segs.join('')}</div>`);
   }
   if(tab)out.push(`<pre class="tab">${esc(tab.join('\n'))}</pre>`);
   return out.join('');
@@ -629,7 +654,7 @@ function openEditor(id,draft,from){
   $('e-h').textContent=edId?'Edit song':'New song';
   $('e-del').classList.toggle('hide',!edId);
   for(const f of['title','artist','key','capo','bpm','time','arr','body'])$('e-'+f).value=s[f]||'';
-  edSource=s.source||null;edGroup=s.grp||'';edExtra={album:s.album||'',sync:s.sync||undefined};renderSource();
+  edSource=s.source||null;edGroup=s.grp||'';edExtra={album:s.album||'',sync:s.sync||undefined};renderSource();setTimeout(()=>refreshAudioStatus(edId),0);
   $('e-key').dataset.prev=s.key||'';
   renderHooks(s.pin||'');
   $('editor').classList.remove('hide');
@@ -648,11 +673,12 @@ function readEditor(){
   return{...DEF,...edExtra,...base,id:edId,title:$('e-title').value.trim()||'Untitled',artist:$('e-artist').value.trim(),key:$('e-key').value.trim(),capo:$('e-capo').value.trim(),bpm:$('e-bpm').value.trim(),time:$('e-time').value.trim(),arr:$('e-arr').value.trim(),grp:edGroup||undefined,source:edSource||undefined,body:$('e-body').value,hooks:edHooks.map(h=>({...h})),pin:$('e-pin').value};
 }
 function preview(){const s=readEditor();const el=$('e-prev');const pin=s.hooks.find(h=>h.id===s.pin);el.innerHTML=(pin?`<div style="margin-bottom:10px">${hookHTML(pin)}</div>`:'')+renderBody(s);applySize(el,{...s,cols:1})}
-function closeEditor(){edId=null;shrinkTo($('editor'),()=>$('editor').classList.add('hide'))}
+function closeEditor(){edId=null;pendingAudio=null;shrinkTo($('editor'),()=>$('editor').classList.add('hide'))}
 let afterSave=null;
 function saveEditor(){
   const s=readEditor();if(!s.id)s.id=uid();
   delete s.sample;s.updated=Date.now();songs[s.id]=s;push('songs',s.id);
+  if(pendingAudio){const f=pendingAudio;pendingAudio=null;IDB.put(s.id,f).catch(()=>toast('Could not keep the recording on this device'))}
   pulse($('e-save'));closeEditor();renderAll();toast('Saved');
   if(afterSave){afterSave(s.id);afterSave=null}
 }
@@ -681,6 +707,7 @@ const curPage=()=>$('pager').children[pIdx];
 const curSong=()=>getSong(pIds[pIdx]);
 function onPage(){
   const s=curSong();if(!s)return;
+  setupAudio();
   $('p-ttl').textContent=(setName?setName+' · ':'')+`${pIdx+1} of ${pIds.length} · ${s.title}`;
   const n=getSong(pIds[pIdx+1]);
   $('p-next').innerHTML=n?`Next: ${esc(n.title)} ›`:`${HOMEI} ${homeLabel()}`;$('p-next').disabled=false;$('p-next').classList.toggle('pri',!n);$('p-prev').disabled=pIdx===0;
@@ -726,7 +753,7 @@ function fit(){
 const HOMEI='<svg viewBox="0 0 20 20" width="18" height="18" style="vertical-align:-3px"><path d="M3 9.5L10 3.5l7 6M5 8.5V16h4v-4h2v4h4V8.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>';
 const homeLabel=()=>pFromSet?'Back to setlist':'Back to songs';
 let pFromSet=false;
-function closePerform(){stop();try{wake?.release()}catch(e){}wake=null;renderAll();shrinkTo($('perform'),()=>{$('perform').classList.add('hide');$('pager').innerHTML=''})}
+function closePerform(){stop();stopAudio();try{wake?.release()}catch(e){}wake=null;renderAll();shrinkTo($('perform'),()=>{$('perform').classList.add('hide');$('pager').innerHTML=''})}
 
 /* ---------- events ---------- */
 $('tab-lib').onclick=()=>{view='lib';$('v-lib').classList.remove('hide');$('v-sets').classList.add('hide');$('tab-lib').setAttribute('aria-pressed','true');$('tab-sets').setAttribute('aria-pressed','false')};
@@ -1026,7 +1053,7 @@ $('e-key').addEventListener('change',e=>{
   if(k){shiftSong(k,e.target.value.trim());toast(`Chords moved ${k>0?'up':'down'} ${Math.abs(k)} semitone${Math.abs(k)>1?'s':''}`)}
 });
 $('e-src').onclick=e=>toggleExp('x-src',e.currentTarget);
-$('src-reparse').onclick=e=>{if(!edSource)return;if(!armed(e.currentTarget,'Tap again: replace lyrics and chords'))return;const r=parseNotes(edSource.raw,{detectTitle:true});if(typeof snap==='function')snap();$('e-body').value=r.body;for(const f of['key','capo','bpm','time'])if(r[f]&&!$('e-'+f).value)$('e-'+f).value=r[f];if(vMode==='vis'){visLoad();visRender()}preview();toast('Re-parsed from the original')};
+$('src-reparse').onclick=e=>{if(!edSource)return;if(!armed(e.currentTarget,'Tap again: replace lyrics and chords'))return;const r=edSource.format==='audio'&&edSource.audio&&window.SSTranscribe?SSTranscribe.wordsToSheet(edSource.audio.words,edSource.audio.chords):parseNotes(edSource.raw,{detectTitle:true});if(typeof snap==='function')snap();$('e-body').value=r.body;for(const f of['key','capo','bpm','time'])if(r[f]&&!$('e-'+f).value)$('e-'+f).value=r[f];if(vMode==='vis'){visLoad();visRender()}preview();toast('Re-parsed from the original')};
 $('e-dup').onclick=e=>{const cur=readEditor();if(!cur.id){cur.id=uid();cur.arr=cur.arr||'Original';cur.updated=Date.now();delete cur.sample;songs[cur.id]=cur;push('songs',cur.id)}const grp=cur.grp||cur.id;const n=Object.values(songs).filter(x=>x.grp===grp).length+1;
   if(cur.id&&songs[cur.id]&&!songs[cur.id].grp){songs[cur.id].grp=grp;songs[cur.id].arr=songs[cur.id].arr||'Original';songs[cur.id].updated=Date.now();push('songs',cur.id)}
   const c={...cur,id:uid(),grp,arr:'Arrangement '+Math.max(2,n),updated:Date.now()};songs[c.id]=c;push('songs',c.id);pulse(e.currentTarget);
@@ -1052,7 +1079,7 @@ let st0;$('pager').addEventListener('scroll',()=>{clearTimeout(st0);st0=setTimeo
 window.addEventListener('resize',()=>{if(!$('perform').classList.contains('hide'))$('pager').scrollLeft=pIdx*$('pager').clientWidth});
 let down=null;
 $('pager').addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:Date.now()}});
-$('pager').addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);if(moved<8&&Date.now()-down.t<300&&!e.target.closest('button')){const fx=e.clientX/innerWidth,pg=curPage();if(prefs.tapzones&&fx>.72&&pg)pg.scrollBy({top:pg.clientHeight*.75,behavior:'smooth'});else if(prefs.tapzones&&fx<.28&&pg)pg.scrollBy({top:-pg.clientHeight*.75,behavior:'smooth'});else $('perform').classList.toggle('clean')}down=null});
+$('pager').addEventListener('pointerup',e=>{if(!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);if(moved<8&&Date.now()-down.t<300&&!e.target.closest('button')&&!(pAudio&&e.target.closest('.timed'))){const fx=e.clientX/innerWidth,pg=curPage();if(prefs.tapzones&&fx>.72&&pg)pg.scrollBy({top:pg.clientHeight*.75,behavior:'smooth'});else if(prefs.tapzones&&fx<.28&&pg)pg.scrollBy({top:-pg.clientHeight*.75,behavior:'smooth'});else $('perform').classList.toggle('clean')}down=null});
 document.addEventListener('keydown',e=>{
   if($('perform').classList.contains('hide')||!$('editor').classList.contains('hide')||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)&&document.activeElement.type!=='range')return;
   const pg=curPage();if(!pg)return;
@@ -1219,6 +1246,61 @@ $('f-out').addEventListener('click',e=>{const b=e.target.closest('.fres');if(b){
 if(!NET)fStatus(`Full song search runs in the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/stagesheet</a>). Here, the links open chord sites to copy from.`);
 updFind();
 
+/* ---------- audio: transcription import, local audio store, synced playback ---------- */
+const IDB=(()=>{let dbp=null;const open=()=>dbp||(dbp=new Promise((ok,no)=>{try{const r=indexedDB.open('stagesheet-audio',1);r.onupgradeneeded=()=>r.result.createObjectStore('audio');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}));
+  const tx=(mode,fn)=>open().then(d=>new Promise((ok,no)=>{const t=d.transaction('audio',mode),st=t.objectStore('audio');const r=fn(st);t.oncomplete=()=>ok(r&&r.result);t.onerror=()=>no(t.error)}));
+  return{put:(k,v)=>tx('readwrite',s=>s.put(v,k)),get:k=>tx('readonly',s=>s.get(k)).catch(()=>null),del:k=>tx('readwrite',s=>s.delete(k))}})();
+let pendingAudio=null;
+const tStage={decode:'Read audio',analyze:'Key, tempo, chords',model:'Speech model',transcribe:'Transcribe'};
+function setTStage(stage,f,text){
+  const el=$('t-prog');el.classList.remove('hide');
+  el.querySelectorAll('[data-st]').forEach(r=>{const k=r.dataset.st,order=Object.keys(tStage);const done=order.indexOf(k)<order.indexOf(stage);r.classList.toggle('done',done);r.classList.toggle('now',k===stage)});
+  $('t-bar').style.width=Math.round(f*100)+'%';$('t-text').textContent=text;
+}
+$('t-file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;e.target.value='';
+  if(!NET){$('t-text').textContent='';$('t-prog').classList.add('hide');toast('Transcription runs in the Home Screen app');$('t-note').innerHTML=`Transcribing needs the Home Screen app (<a href="${OFFLINE_URL}" target="_blank" rel="noopener">mcgratk3.github.io/stagesheet</a>), because Claude pages can't download the speech model.`;return}
+  if(!window.SSTranscribe){toast('Transcriber did not load');return}
+  $('t-go-row').classList.add('hide');$('t-cancel').classList.remove('hide');
+  $('t-prog').innerHTML=`${Object.entries(tStage).map(([k,v])=>`<span class="tst" data-st="${k}">${v}</span>`).join('')}<div class="tbar"><i id="t-bar"></i></div><div class="status" id="t-text"></div>`;
+  try{
+    const r=await SSTranscribe.transcribeFile(f,{quality:$('t-q').value,language:$('t-lang').value,analyze:$('t-an').checked,onStage:setTStage});
+    pendingAudio=f;
+    const m=r.music||{};
+    const title=f.name.replace(/\.[^.]+$/,'').replace(/[_]+/g,' ');
+    setTStage('done',1,`Done: ${r.sync.length} lines${r.flags.length?`, ${r.flags.length} marked for checking`:''}.`);
+    toggleExp('x-import',$('b-import'),false);
+    openEditor(null,{...DEF,title,artist:'',key:m.key||'',bpm:m.bpm?String(m.bpm):'',time:m.time||'',body:r.body,sync:r.sync,hooks:[],pin:'',id:null,
+      source:{format:'audio',filename:f.name,raw:r.words.map(w=>w.text).join(' '),importedAt:Date.now(),model:r.model,audio:{words:r.words,chords:(m.chords||[]),keyConfidence:m.keyConfidence,duration:r.duration}}},$('b-import'));
+    toast(r.flags.length?`Draft ready. ${r.flags.length} line${r.flags.length>1?'s':''} marked “Check this line”.`:'Draft ready. Chords, key and tempo are guesses to check.');
+  }catch(err){console.warn(err);setTStage('transcribe',0,'Stopped: '+(err.message||err));}
+  finally{$('t-go-row').classList.remove('hide');$('t-cancel').classList.add('hide')}
+};
+$('t-cancel').onclick=()=>{SSTranscribe.cancel();setTStage('transcribe',0,'Cancelled');$('t-go-row').classList.remove('hide');$('t-cancel').classList.add('hide')};
+/* attach a recording to the song being edited */
+$('e-audio').onchange=async e=>{const f=e.target.files[0];if(!f)return;e.target.value='';pendingAudio=f;$('e-audio-st').textContent='Recording attached: '+f.name+' (saved on this device when you tap Save)'};
+async function refreshAudioStatus(id){const el=$('e-audio-st');if(!el)return;el.textContent='';if(!id)return;const b=await IDB.get(id);if(b&&edId===id)el.textContent='Recording saved on this device'+(b.name?': '+b.name:'')}
+/* perform: audio bar + tap a line to jump */
+let pAudio=null,pAudioUrl='',pSyncEls=[];
+function stopAudio(){if(pAudio){pAudio.pause();pAudio=null}if(pAudioUrl){URL.revokeObjectURL(pAudioUrl);pAudioUrl=''}$('abar').classList.add('hide');pSyncEls=[]}
+async function setupAudio(){
+  stopAudio();const s=curSong();if(!s||!s.sync||!s.sync.length)return;
+  const id=pIds[pIdx],b=await IDB.get(id);if(!b||pIds[pIdx]!==id)return;
+  pAudioUrl=URL.createObjectURL(b);pAudio=new Audio(pAudioUrl);
+  // match timed lines to rendered lines in order
+  const n=t=>String(t||'').toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+  const els=[...curPage().querySelectorAll('.sheet [data-txt]')];let k=0;pSyncEls=[];
+  for(const sy of s.sync){const want=n(sy.text);for(let j=k;j<Math.min(els.length,k+8);j++){const have=n(els[j].dataset.txt);if(have&&(have===want||have.startsWith(want.slice(0,12))||want.startsWith(have.slice(0,12)))){els[j].dataset.t=sy.t;els[j].classList.add('timed');pSyncEls.push(els[j]);k=j+1;break}}}
+  $('abar').classList.remove('hide');$('a-play').classList.remove('on');
+  pAudio.addEventListener('timeupdate',()=>{const t=pAudio.currentTime;$('a-time').textContent=`${Math.floor(t/60)}:${String(Math.floor(t%60)).padStart(2,'0')}`;$('a-seek').value=pAudio.duration?t/pAudio.duration*1000:0;
+    let cur=null;for(const el of pSyncEls)if(+el.dataset.t<=t+0.15)cur=el;else break;
+    pSyncEls.forEach(el=>el.classList.toggle('cur',el===cur));
+    if(cur&&!pAudio.paused&&!cur._seen){cur._seen=true;const pg=curPage(),r=cur.getBoundingClientRect(),pr=pg.getBoundingClientRect();if(r.top<pr.top+60||r.bottom>pr.top+pg.clientHeight*.6)pg.scrollTo({top:pg.scrollTop+r.top-pr.top-pg.clientHeight*.3,behavior:'smooth'})}});
+  pAudio.addEventListener('ended',()=>$('a-play').classList.remove('on'));
+}
+$('a-play').onclick=()=>{if(!pAudio)return;if(pAudio.paused){stop();pAudio.play().catch(()=>{});$('a-play').classList.add('on')}else{pAudio.pause();$('a-play').classList.remove('on')}};
+$('a-seek').oninput=e=>{if(pAudio&&pAudio.duration){pAudio.currentTime=e.target.value/1000*pAudio.duration;pSyncEls.forEach(x=>x._seen=false)}};
+$('pager').addEventListener('click',e=>{if(!pAudio)return;const l=e.target.closest('.timed');if(!l)return;e.stopPropagation();pAudio.currentTime=+l.dataset.t;pSyncEls.forEach(x=>x._seen=false);if(pAudio.paused){pAudio.play().catch(()=>{});$('a-play').classList.add('on')}},true);
 /* magnetic buttons on mouse/trackpad: they lean toward the pointer */
 if(matchMedia('(pointer:fine)').matches&&!RM.matches){
   let mb=null;

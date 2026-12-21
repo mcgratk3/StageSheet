@@ -8,4 +8,4 @@ A personal lyric and chord sheet app for performing, built for iPad and iPhone. 
 
 ## Tests
 
-`node --test test/` runs the parser tests (no install needed, Node 18+).
+`node --test test/*.test.js` runs all tests (no install needed, Node 18+). See docs/ARCHITECTURE.md for how it fits together.

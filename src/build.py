@@ -12,7 +12,8 @@ s=s.replace('<title>StageSheet</title>','''<title>StageSheet</title>
 s=s.replace('</body>','''<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');try{navigator.storage?.persist?.()}catch(e){}</script>
 </body>''',1)
 open(os.path.join(out,'index.html'),'w').write(s)
-ver=hashlib.sha1((s+open(os.path.join(here,'parser.js')).read()+open(os.path.join(here,'providers.js')).read()).encode()).hexdigest()[:10]
-open(os.path.join(out,'sw.js'),'w').write(open(os.path.join(here,'sw.template.js')).read().replace('__VER__',ver))
-for f in ['manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png','parser.js','providers.js']:shutil.copy(os.path.join(here,f),out)
+JS=['parser.js','providers.js','analysis.js','transcribe.js']
+ver=hashlib.sha1((s+''.join(open(os.path.join(here,f)).read() for f in JS)).encode()).hexdigest()[:10]
+open(os.path.join(out,'sw.js'),'w').write(open(os.path.join(here,'sw.template.js')).read().replace('__VER__',ver).replace('__JS__',','.join("'./"+f+"'" for f in JS)))
+for f in ['manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png']+JS:shutil.copy(os.path.join(here,f),out)
 print('built',ver)

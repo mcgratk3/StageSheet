@@ -1,12 +1,12 @@
 // Stagesheet offline cache. Version changes on every build so updates arrive on next open.
 const CACHE='stagesheet-__VER__';
-const SHELL=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./parser.js','./providers.js'];
+const SHELL=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png',__JS__];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==CACHE&&n.startsWith('stagesheet-')).map(n=>caches.delete(n)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
   const r=e.request;if(r.method!=='GET')return;
   const url=new URL(r.url);
-  const isFont=/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname);
+  const isFont=/fonts\.(googleapis|gstatic)\.com$|cdnjs\.cloudflare\.com$|cdn\.jsdelivr\.net$/.test(url.hostname);
   if(url.origin!==location.origin&&!isFont)return;
   // cache first, refresh in the background
   e.respondWith(caches.open(isFont?'stagesheet-fonts':CACHE).then(async c=>{
