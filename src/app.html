@@ -80,9 +80,13 @@ main{max-width:1240px;margin:0 auto;padding:16px calc(16px + var(--sr)) calc(40p
 .sheet.c2{columns:2;column-gap:2.2em}
 .sheet.c2 .ln,.sheet.c2 .hookin{break-inside:avoid}
 .hookin{margin:.4em 0 .6em;overflow-x:auto}
-.staffwrap{display:inline-block;border-left:3px solid var(--acc2);padding-left:8px}
+.staffwrap{display:block;border-left:3px solid var(--acc2);padding-left:8px}
 .staffwrap .nm{font-size:13px;font-weight:700;color:var(--acc2)}
-svg.staff{display:block;height:var(--staff,92px);width:auto;color:var(--ink)}
+svg.staff{display:block;height:auto;max-width:100%;color:var(--ink)}
+.hk [data-hlh][aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.hk textarea{min-height:0;height:auto;font-family:ui-monospace,Menlo,monospace;font-size:16px;resize:vertical}
+.hk-lab{font-size:13px;color:var(--mute);margin:0}
+.hk-prev svg.staff{--staff:100px}
 
 /* perform */
 #perform{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
@@ -103,7 +107,7 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc);hei
 .phead{padding:14px 0 8px}
 .phead .t{font-size:clamp(24px,4vw,36px);font-weight:700;line-height:1.05}
 .phead .a{color:var(--mute);font-size:15px}
-.pin{position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0;border-bottom:1px dashed var(--line);margin-bottom:8px}
+.pin{position:sticky;top:0;z-index:2;background:var(--bg);padding:6px 0;border-bottom:1px dashed var(--line);margin-bottom:8px;max-height:42vh;overflow:auto}
 .endpad{height:55vh;display:flex;align-items:flex-start;justify-content:center;color:var(--mute);padding-top:28px;font-size:14px}
 .endin{display:flex;flex-direction:column;align-items:center;gap:10px}
 .endin button{min-height:52px;padding:0 22px;font-size:17px}
@@ -380,7 +384,7 @@ button.small{min-height:40px;font-size:14px}
           <div class="row" style="margin-top:8px"><button id="e-dup">Save a copy as a new arrangement</button><button id="e-src" class="hide" aria-expanded="false">Original import</button></div>
           <div class="exp" id="x-src"><div><div class="card"><div class="row"><span class="status grow" id="src-info"></span><button id="src-reparse">Re-parse original</button></div><pre class="tab" id="src-raw" style="max-height:30vh;overflow:auto;margin-top:8px"></pre></div></div></div>
           <h3 style="margin:18px 0 0;font-size:18px">Hooks</h3>
-          <p class="help">Notes as letter + octave + length: <code>E4q G4q A4h | B4e A4e G4q</code>. Lengths: w h q e s, add <code>.</code> for dotted, <code>#</code> or <code>b</code> for sharps and flats, <code>rq</code> for a rest, <code>|</code> for a barline. Middle C is C4.</p>
+          <p class="help">Type notes as letter, octave, length: <code>E4q G4q A4h | B4e A4e G4q</code>. Lengths are <code>w h q e s</code> (whole to sixteenth), <code>.</code> for dotted, <code>rq</code> for a rest, <code>+</code> to stack notes (<code>C3+E3+G3h</code>), <code>|</code> for a barline. Notes follow the song's key: in E, <code>F4</code> is F♯. Write <code>Fn4</code> for a natural, or <code>#</code> and <code>b</code> for other sharps and flats. Middle C is C4.</p>
           <div id="e-hooks"></div>
           <div class="row" style="margin-top:8px">
             <button id="e-addhook">Add hook</button>
@@ -400,6 +404,8 @@ button.small{min-height:40px;font-size:14px}
 
 <script src="net.js"></script>
 <script src="sources.js"></script>
+<script src="glyphs.js"></script>
+<script src="staff.js"></script>
 <script src="parser.js"></script>
 <script src="normalize.js"></script>
 <script src="metadata.js"></script>
@@ -495,43 +501,14 @@ function convertBody(text){return SSParse.convertBody(text)}
 function parseNotes(text,opts={}){const r=SSParse.parse(text,opts);return{title:r.title,artist:r.artist,key:r.key,capo:r.capo,bpm:r.bpm,time:r.time,body:r.body,source:{...r.source,tuning:r.tuning},_warn:r.warnings}}
 
 /* ---------- staff notation ---------- */
-const LI={C:0,D:1,E:2,F:3,G:4,A:5,B:6},DUR={w:4,h:2,q:1,e:.5,s:.25};
-function staff(notes){
-  const G=10,top=34,y0=top+4*G,W=[];let x=46,oct=4;const parts=[];
-  const toks=String(notes||'').trim().split(/\s+/).filter(Boolean);
-  const lineY=s=>y0-s*G/2;
-  for(const tk of toks){
-    if(tk==='|'||tk==='||'){parts.push(`<line x1="${x}" y1="${top}" x2="${x}" y2="${y0}" stroke="currentColor" stroke-width="1.2"/>`);if(tk==='||')parts.push(`<line x1="${x+4}" y1="${top}" x2="${x+4}" y2="${y0}" stroke="currentColor" stroke-width="3"/>`);x+=14;continue}
-    let m=tk.match(/^r([whqes])?(\.)?$/i);
-    if(m){const d=(m[1]||'q').toLowerCase();
-      if(d==='w')parts.push(`<rect x="${x}" y="${top+G}" width="12" height="5" fill="currentColor"/>`);
-      else if(d==='h')parts.push(`<rect x="${x}" y="${top+2*G-5}" width="12" height="5" fill="currentColor"/>`);
-      else parts.push(`<text x="${x}" y="${top+2.9*G}" font-family="'Noto Music',serif" font-size="${4*G}" fill="currentColor">${d==='q'?'𝄽':d==='e'?'𝄾':'𝄿'}</text>`);
-      x+=18+DUR[d]*16;continue}
-    m=tk.match(/^([A-Ga-g])(#|b|♯|♭)?(\d)?([whqes])?(\.)?$/);
-    if(!m)continue;
-    const L=m[1].toUpperCase();if(m[3])oct=+m[3];
-    const d=(m[4]||'q'),dot=!!m[5],acc=m[2];
-    const s=oct*7+LI[L]-(4*7+2),y=lineY(s);
-    if(acc){parts.push(`<text x="${x}" y="${y+5}" font-size="16" fill="currentColor">${/#|♯/.test(acc)?'♯':'♭'}</text>`);x+=11}
-    for(let k=-2;k>=s;k-=2)parts.push(`<line x1="${x-5}" x2="${x+17}" y1="${lineY(k)}" y2="${lineY(k)}" stroke="currentColor" stroke-width="1.2"/>`);
-    for(let k=10;k<=s;k+=2)parts.push(`<line x1="${x-5}" x2="${x+17}" y1="${lineY(k)}" y2="${lineY(k)}" stroke="currentColor" stroke-width="1.2"/>`);
-    const hollow=d==='w'||d==='h';
-    parts.push(`<ellipse cx="${x+6}" cy="${y}" rx="6.2" ry="4.4" transform="rotate(-20 ${x+6} ${y})" fill="${hollow?'none':'currentColor'}" stroke="currentColor" stroke-width="${hollow?1.8:1}"/>`);
-    if(d!=='w'){
-      const up=s<4,sx=up?x+11.6:x+.4,sy=up?y-3.4*G:y+3.4*G;
-      parts.push(`<line x1="${sx}" y1="${y}" x2="${sx}" y2="${sy}" stroke="currentColor" stroke-width="1.4"/>`);
-      const flags=d==='e'?1:d==='s'?2:0;
-      for(let f=0;f<flags;f++){const fy=sy+(up?f*7:-f*7);parts.push(`<path d="M${sx} ${fy} q 9 ${up?8:-8} 7 ${up?18:-18}" fill="none" stroke="currentColor" stroke-width="1.8"/>`)}
-    }
-    if(dot)parts.push(`<circle cx="${x+16}" cy="${s%2===0?y-4:y}" r="1.8" fill="currentColor"/>`);
-    x+=22+DUR[d]*16+(dot?6:0);
-  }
-  const w=Math.max(x+10,120),h=top+4*G+34;
-  let lines='';for(let i=0;i<5;i++)lines+=`<line x1="0" x2="${w}" y1="${top+i*G}" y2="${top+i*G}" stroke="currentColor" stroke-width="1" opacity=".7"/>`;
-  return `<svg class="staff" viewBox="0 0 ${w} ${h}" style="aspect-ratio:${w}/${h}" role="img" aria-label="Hook notation">${lines}<text x="2" y="${top+3.25*G}" font-family="'Noto Music',serif" font-size="${4.3*G}" fill="currentColor">𝄞</text>${parts.join('')}</svg>`;
+/* drawn by staff.js; the hook follows the song's key, time signature and transposition */
+const staffMax=edit=>innerWidth<600?430:edit?640:Math.min(1100,(innerWidth-60)*1.1);
+function staffFor(h,song,edit){
+  const k=song.tr||0;let key=song.key||'';
+  if(k){const pk=parseKey(key),nk=pk?keyName(pk.i+k,pk.minor):'';h=SSStaff.transpose(h,k,key,nk);key=nk}
+  return SSStaff.render(h,{key,time:song.time,max:staffMax(edit),edit});
 }
-const hookHTML=h=>`<div class="staffwrap">${h.name?`<div class="nm">${esc(h.name)}</div>`:''}${staff(h.notes)}</div>`;
+const hookHTML=(h,song)=>`<div class="staffwrap">${h.name?`<div class="nm">${esc(h.name)}</div>`:''}${staffFor(h,song)}</div>`;
 
 /* ---------- lyric sheet render ---------- */
 function renderBody(song){
@@ -547,7 +524,7 @@ function renderBody(song){
     if(nm){out.push(`<div class="note">${esc(nm[1])}</div>`);continue}
     let m=s.match(/^\{\s*hook\s*:?\s*(.*?)\s*\}$/i);
     if(m){const h=(song.hooks||[]).find(x=>x.name.toLowerCase()===m[1].toLowerCase())||(song.hooks||[])[+m[1]-1];
-      out.push(`<div class="hookin">${h?hookHTML(h):`<span class="status">Hook “${esc(m[1])}” not found</span>`}</div>`);continue}
+      out.push(`<div class="hookin">${h?hookHTML(h,song):`<span class="status">Hook “${esc(m[1])}” not found</span>`}</div>`);continue}
     const hd=headerOf(s);if(hd){out.push(`<div class="sec">${esc(hd)}</div>`);continue}
     const parts=[];let re=/\[([^\]]*)\]/g,last=0,cur={c:null,l:''};
     while((m=re.exec(s))){cur.l+=s.slice(last,m.index);parts.push(cur);cur={c:m[1],l:''};last=re.lastIndex}
@@ -662,7 +639,7 @@ function openEditor(id,draft,from){
   const s=draft||(id?{...getSong(id)}:{title:'',artist:'',key:'',capo:'',bpm:'',body:'',hooks:[],pin:''});
   edId=draft?draft.id:id;
   if(edId==='sample')edId=null;
-  edHooks=(s.hooks||[]).map(h=>({...h}));
+  edHooks=(s.hooks||[]).map(h=>s.key?SSStaff.adoptKey(h,s.key):({...h}));
   $('e-h').textContent=edId?'Edit song':'New song';
   $('e-del').classList.toggle('hide',!edId);
   for(const f of['title','artist','key','capo','bpm','time','arr','body'])$('e-'+f).value=s[f]||'';
@@ -674,8 +651,21 @@ function openEditor(id,draft,from){
   undo=[];$('v-undo').disabled=true;
   preview();setMode(vMode);
 }
+/* redraw the editor's staffs, e.g. after the key or time signature changes */
+function drawHooks(){
+  const song={key:$('e-key').value,time:$('e-time').value};
+  for(const el of $('e-hooks').children){const h=edHooks[+el.dataset.i];if(!h)continue;
+    el.querySelector('.hk-prev').innerHTML=staffFor(h,song,true);el.querySelector('.hk-chk').textContent=SSStaff.check(h,song.time)}
+}
 function renderHooks(pin){
-  $('e-hooks').innerHTML=edHooks.map((h,i)=>`<div class="hk" data-i="${i}"><div class="row"><input class="grow hk-name" id="hkn-${esc(h.id)}" value="${esc(h.name)}" placeholder="Hook name" aria-label="Hook name" style="flex-basis:140px"><button data-ins="${i}">Insert at cursor</button><button data-hdel="${i}" aria-label="Delete hook">✕</button></div><input class="hk-notes" id="hkt-${esc(h.id)}" value="${esc(h.notes)}" placeholder="E4q G4q A4h | B4e A4e G4q" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="Hook notes"><div class="hk-prev">${staff(h.notes)}</div></div>`).join('');
+  $('e-hooks').innerHTML=edHooks.map((h,i)=>{const area=(f,ph,lab)=>`<textarea class="hk-notes" data-f="${f}" id="hk-${f}-${esc(h.id)}" rows="2" placeholder="${ph}" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="${lab}">${esc(h[f]||'')}</textarea>`;
+    return `<div class="hk" data-i="${i}">
+      <div class="row"><input class="grow hk-name" id="hkn-${esc(h.id)}" value="${esc(h.name)}" placeholder="Hook name" aria-label="Hook name" style="flex-basis:140px"><button data-ins="${i}">Insert at cursor</button><button data-hdel="${i}" aria-label="Remove hook">✕</button></div>
+      ${h.lh?`<label class="hk-lab" for="hk-notes-${esc(h.id)}">Right hand</label>`:''}${area('notes','E4q G4q A4h | B4e A4e G4q',h.lh?'Right hand notes':'Hook notes')}
+      ${h.lh?`<label class="hk-lab" for="hk-bass-${esc(h.id)}">Left hand</label>${area('bass','C3h G2h | A2+E3w','Left hand notes')}`:''}
+      <div class="row"><button class="small" data-hbar="${i}">Add measure</button><button class="small" data-hlh="${i}" aria-pressed="${!!h.lh}">Left hand (bass clef)</button><span class="status grow hk-chk"></span></div>
+      <div class="hk-prev"></div></div>`}).join('');
+  drawHooks();
   const cur=pin!==undefined?pin:$('e-pin').value;
   $('e-pin').innerHTML='<option value="">None</option>'+edHooks.map(h=>`<option value="${esc(h.id)}">${esc(h.name||'Untitled hook')}</option>`).join('');
   $('e-pin').value=edHooks.some(h=>h.id===cur)?cur:'';
@@ -684,7 +674,7 @@ function readEditor(){
   const base=edId?songs[edId]||{}:{};
   return{...DEF,...edExtra,...base,id:edId,title:$('e-title').value.trim()||'Untitled',artist:$('e-artist').value.trim(),key:$('e-key').value.trim(),capo:$('e-capo').value.trim(),bpm:$('e-bpm').value.trim(),time:$('e-time').value.trim(),arr:$('e-arr').value.trim(),grp:edGroup||undefined,source:edSource||undefined,body:$('e-body').value,hooks:edHooks.map(h=>({...h})),pin:$('e-pin').value};
 }
-function preview(){const s=readEditor();const el=$('e-prev');const pin=s.hooks.find(h=>h.id===s.pin);el.innerHTML=(pin?`<div style="margin-bottom:10px">${hookHTML(pin)}</div>`:'')+renderBody(s);applySize(el,{...s,cols:1})}
+function preview(){const s=readEditor();const el=$('e-prev');const pin=s.hooks.find(h=>h.id===s.pin);el.innerHTML=(pin?`<div style="margin-bottom:10px">${hookHTML(pin,s)}</div>`:'')+renderBody(s);applySize(el,{...s,cols:1})}
 function closeEditor(){edId=null;pendingAudio=null;shrinkTo($('editor'),()=>$('editor').classList.add('hide'))}
 let afterSave=null;
 function saveEditor(){
@@ -710,7 +700,7 @@ function renderPage(i){
   const s=getSong(pIds[i]);const pg=$('pager').children[i];if(!pg||!s)return;
   const pin=(s.hooks||[]).find(h=>h.id===s.pin);
   const next=getSong(pIds[i+1]);
-  pg.innerHTML=`<div class="phead"><div class="t">${esc(s.title)}</div><div class="a">${keyLine(s)}</div></div>${pin?`<div class="pin">${hookHTML(pin)}</div>`:''}<div class="sheet">${renderBody(s)}</div><div class="endpad">${next?`<div class="endin"><span>Swipe for next</span><button class="endnext" data-go="${i+1}">Next: ${esc(next.title)} ›</button></div>`:`<div class="endin"><span>${pIds.length>1?'End of set':'End of song'}</span><button class="pri endhome">${HOMEI} ${homeLabel()}</button></div>`}</div>`;
+  pg.innerHTML=`<div class="phead"><div class="t">${esc(s.title)}</div><div class="a">${keyLine(s)}</div></div>${pin?`<div class="pin">${hookHTML(pin,s)}</div>`:''}<div class="sheet">${renderBody(s)}</div><div class="endpad">${next?`<div class="endin"><span>Swipe for next</span><button class="endnext" data-go="${i+1}">Next: ${esc(next.title)} ›</button></div>`:`<div class="endin"><span>${pIds.length>1?'End of set':'End of song'}</span><button class="pri endhome">${HOMEI} ${homeLabel()}</button></div>`}</div>`;
   applySize(pg.querySelector('.sheet'),s);
   stagger(pg);
   const p=pg.querySelector('.pin');if(p)p.style.setProperty('--staff',Math.round((s.ly||DEF.ly)*3.2)+'px');
@@ -887,18 +877,30 @@ $('setdetail').onclick=e=>{
 /* editor events */
 $('e-cancel').onclick=closeEditor;$('e-save').onclick=saveEditor;
 $('e-del').onclick=e=>{const id=edId;if(!id)return;if(armed(e.currentTarget,'Tap again: delete song')){delete songs[id];push('songs',id);for(const st of Object.values(sets)){if(st.songIds.includes(id)){st.songIds=st.songIds.filter(x=>x!==id);saveSet(st)}}closeEditor();renderAll()}};
+let hookField='';
 let pt;$('editor').addEventListener('input',e=>{
   const hk=e.target.closest('.hk');
-  if(hk){const h=edHooks[+hk.dataset.i];if(e.target.classList.contains('hk-name')){h.name=e.target.value;const o=$('e-pin').querySelector(`option[value="${CSS.escape(h.id)}"]`);if(o)o.textContent=h.name||'Untitled hook'}else{h.notes=e.target.value;hk.querySelector('.hk-prev').innerHTML=staff(h.notes)}}
+  if(hk){const h=edHooks[+hk.dataset.i];if(e.target.classList.contains('hk-name')){h.name=e.target.value;const o=$('e-pin').querySelector(`option[value="${CSS.escape(h.id)}"]`);if(o)o.textContent=h.name||'Untitled hook'}else if(e.target.dataset.f){h[e.target.dataset.f]=e.target.value;hookField=e.target.id;drawHooks()}}
+  if(e.target.id==='e-key'||e.target.id==='e-time')drawHooks();
   clearTimeout(pt);pt=setTimeout(preview,150);
 });
 $('e-pin').onchange=preview;
-$('e-addhook').onclick=e=>{pulse(e.currentTarget);edHooks.push({id:uid(),name:'Hook '+(edHooks.length+1),notes:''});renderHooks();preview();$('e-hooks').lastElementChild?.querySelector('.hk-notes').focus()};
+$('e-addhook').onclick=e=>{pulse(e.currentTarget);edHooks.push({id:uid(),name:'Hook '+(edHooks.length+1),notes:'',kn:true});renderHooks();preview();$('e-hooks').lastElementChild?.querySelector('.hk-notes').focus()};
 $('e-hooks').onclick=e=>{
   const ins=e.target.closest('[data-ins]'),del=e.target.closest('[data-hdel]');
   if(ins){const h=edHooks[+ins.dataset.ins],ta=$('e-body'),p=ta.selectionStart??ta.value.length;const before=ta.value.slice(0,p),after=ta.value.slice(p);const tag=(before&&!before.endsWith('\n')?'\n':'')+`{hook: ${h.name}}`+(after.startsWith('\n')?'':'\n');ta.value=before+tag+after;preview();toast('Hook placed in lyrics')}
-  if(del){edHooks.splice(+del.dataset.hdel,1);renderHooks();preview()}
+  if(del){edHooks.splice(+del.dataset.hdel,1);renderHooks();preview();return}
+  const bar=e.target.closest('[data-hbar]'),lh=e.target.closest('[data-hlh]');
+  if(bar){const h=edHooks[+bar.dataset.hbar],c=bar.closest('.hk'),ta=c.querySelector('#'+CSS.escape(hookField||'x'))||c.querySelector('.hk-notes');
+    ta.value=barred(ta.value,ta.dataset.f==='bass'?3:4)+' | ';h[ta.dataset.f]=ta.value;drawHooks();preview();ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}
+  if(lh){const h=edHooks[+lh.dataset.hlh],id=h.id;h.lh=!h.lh;renderHooks();preview();if(h.lh)$('hk-bass-'+id)?.focus()}
 };
+/* write out the barlines that were being placed automatically, so adding one keeps the rest */
+function barred(txt,oct){
+  if(!txt.trim()||txt.includes('|'))return txt.trimEnd();
+  const n=SSStaff.measures(txt,SSStaff.timeSig($('e-time').value),oct).list.map(m=>m.ev.length),toks=SSStaff.tokens(txt),out=[];
+  for(const k of n)out.push(toks.splice(0,k).join(' '));return out.join(' | ');
+}
 /* ---------- tap & drag chord editor ---------- */
 let vMode=(()=>{try{return localStorage.getItem('ss.mode')||'vis'}catch(e){return'vis'}})();
 let vl=[],vsel=null,undo=[],dragging=null,noClick=false;
@@ -1031,23 +1033,13 @@ document.addEventListener('pointerup',endDrag);document.addEventListener('pointe
 const KMAJ=['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'],KMIN=['C','C#','D','Eb','E','F','F#','G','G#','A','Bb','B'];
 function parseKey(k){const m=String(k||'').trim().match(/^([A-Ga-g])(#|b|♯|♭)?\s*(m(?!aj)|min|minor)?(.*)$/);if(!m)return null;const r=m[1].toUpperCase()+(m[2]?(/#|♯/.test(m[2])?'#':'b'):'');let i=SH.indexOf(r);if(i<0)i=FL.indexOf(r);return i<0?null:{i,minor:!!m[3],rest:m[4]||''}}
 function keyName(i,minor){i=(i%12+12)%12;return (minor?KMIN:KMAJ)[i]+(minor?'m':'')}
-function trNotes(str,k,flat){
-  let oct=4;
-  return String(str||'').replace(/\S+/g,t=>{
-    const m=t.match(/^([A-Ga-g])(#|b|♯|♭)?(\d)?([whqes])?(\.)?$/);if(!m)return t;
-    if(m[3])oct=+m[3];
-    const pc=SH.indexOf(m[1].toUpperCase())+(m[2]?(/#|♯/.test(m[2])?1:-1):0);
-    const midi=(oct+1)*12+pc+k,np=(midi%12+12)%12,no=Math.floor(midi/12)-1;
-    return (flat?FL:SH)[np]+no+(m[4]||'')+(m[5]||'');
-  });
-}
-function shiftSong(k,newKey){
+function shiftSong(k,newKey,oldKey){
   if(!k)return;
-  const flat=/b/.test(newKey.split('m')[0])||(!newKey&&false);
+  const flat=SSStaff.keySig(newKey).n<0;
   const body=$('e-body').value;
   if(typeof snap==='function')snap();
   $('e-body').value=body.replace(/\[([^\]]+)\]/g,(m,c)=>isChord(c.trim())?'['+trChord(c,k,flat)+']':m);
-  edHooks.forEach(h=>h.notes=trNotes(h.notes,k,flat));renderHooks();
+  edHooks=edHooks.map(h=>SSStaff.transpose(h,k,oldKey,newKey));renderHooks();
   if(vMode==='vis'){visLoad();visRender();visPalette()}
   preview();
 }
@@ -1055,16 +1047,17 @@ function stepKey(d){
   const inp=$('e-key');let pk=parseKey(inp.value);
   if(!pk){const first=songChords()[0];pk=parseKey(first);if(!pk){toast('Add a chord or a key first');return}pk={...pk,rest:''}}
   const nk=keyName(pk.i+d,pk.minor)+(pk.rest&&!pk.minor?pk.rest:'');
-  inp.value=nk;inp.dataset.prev=nk;shiftSong(d,nk);visPalette();
+  const was=inp.value;inp.value=nk;inp.dataset.prev=nk;shiftSong(d,nk,was);visPalette();
 }
 $('k-up').onclick=e=>{pulse(e.currentTarget);stepKey(1)};
 $('k-dn').onclick=e=>{pulse(e.currentTarget);stepKey(-1)};
 $('e-key').addEventListener('change',e=>{
-  const a=parseKey(e.target.dataset.prev),b=parseKey(e.target.value);
+  const was=e.target.dataset.prev,a=parseKey(was),b=parseKey(e.target.value);
   e.target.dataset.prev=e.target.value;
+  if(a&&!b){edHooks=edHooks.map(h=>SSStaff.transpose(h,0,was,''));renderHooks();preview()}  // key cleared: keep the hooks' pitches
   if(!a||!b)return;
   let k=((b.i-a.i)%12+12)%12;if(k>6)k-=12;
-  if(k){shiftSong(k,e.target.value.trim());toast(`Chords moved ${k>0?'up':'down'} ${Math.abs(k)} semitone${Math.abs(k)>1?'s':''}`)}
+  if(k){shiftSong(k,e.target.value.trim(),was);toast(`Chords moved ${k>0?'up':'down'} ${Math.abs(k)} semitone${Math.abs(k)>1?'s':''}`)}
 });
 $('e-src').onclick=e=>toggleExp('x-src',e.currentTarget);
 $('src-reparse').onclick=e=>{if(!edSource)return;if(!armed(e.currentTarget,'Tap again: replace lyrics and chords'))return;const r=edSource.format==='audio'&&edSource.audio&&window.SSTranscribe?SSTranscribe.wordsToSheet(edSource.audio.words,edSource.audio.chords):SSNormalize.toDocument({raw:edSource.raw,format:/^html/.test(edSource.format)?'html':edSource.format==='lrc'?'lrc':'auto'});if(typeof snap==='function')snap();$('e-body').value=r.body;for(const f of['key','capo','bpm','time'])if(r[f]&&!$('e-'+f).value)$('e-'+f).value=r[f];if(vMode==='vis'){visLoad();visRender()}preview();toast('Re-parsed from the original')};
