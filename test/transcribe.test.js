@@ -54,3 +54,9 @@ test('existing chords are kept unless replacing',()=>{
   assert.equal(r.body,'[D]Hello world');
   assert.equal(T.addChordsToBody('[D]Hello world',[{t:1,text:'Hello world'}],[{t:1,name:'G'}],{replace:true}).body,'[G]Hello world');
 });
+test('chord changes after the last word are kept in order; long breaks get their own line',()=>{
+  const T=require('../src/transcribe.js');const c=(...a)=>a.map(([t,name])=>({t,name}));
+  const sync=[{t:1,text:'one two'},{t:5,text:'three four'},{t:20,text:'five'}];
+  const r=T.addChordsToBody('one two\nthree four\nfive',sync,c([1,'C'],[3,'F'],[4,'G'],[5,'Am'],[8,'F'],[10,'C'],[12,'G'],[14,'F'],[20,'C']));
+  assert.equal(r.body,'[C]one [F]two [G]\n[Am]three [F]four\n| [C] | [G] | [F] |\n[C]five');
+});

@@ -112,14 +112,14 @@
     let k = 0, placed = 0, matched = 0;
     const out = lines.map(raw => {
       const plain = raw.replace(/\[[^\]]*\]/g, '');
-      if (!plain.trim() || /^\s*(#|\{)/.test(raw)) return raw;
+      if (!norm(plain) || /^\s*(#|\{)/.test(raw)) return raw;
       let hit = -1;
       for (let j = k; j < Math.min(S.length, k + 6); j++) { const a = norm(S[j].text), b = norm(plain); if (a && (a === b || a.startsWith(b.slice(0, 12)) || b.startsWith(a.slice(0, 12)))) { hit = j; break } }
       if (hit < 0) return raw;
       k = hit + 1; matched++;
       const t0 = S[hit].t, tNext = S[hit + 1] ? S[hit + 1].t : t0 + 6;
       // word start positions in the plain text
-      const words = [...plain.matchAll(/\S+/g)].map(m => ({ pos: m.index }));
+      const words = [...plain.matchAll(/\S+/g)].map(m => ({ pos: m.index })), tail = [];
       if (!words.length) return raw;
       const per = Math.min(0.42, Math.max(0.15, (tNext - t0 - 0.2) / words.length));
       words.forEach((w, i) => { w.t = t0 + i * per });
@@ -127,7 +127,9 @@
       const marks = new Map();
       for (const c of C) if (c.t >= from && c.t < to) {
         let w = words[0]; for (const x of words) if (x.t <= c.t + 0.1) w = x;
-        marks.set(w.pos, c.name);
+        /* several changes after the last word: keep them in order at the end of the line */
+        if (w === words[words.length - 1] && marks.has(w.pos)) { if (tail[tail.length - 1] !== c.name) tail.push(c.name) }
+        else marks.set(w.pos, c.name);
       }
       // carry the chord sounding at the start of the line if none lands on its first word
       if (!marks.has(words[0].pos)) { const before = C.filter(c => c.t < from).pop(); if (before && !marks.size) marks.set(words[0].pos, before.name) }
@@ -135,7 +137,10 @@
       if (!replace && /\[[^\]]+\]/.test(raw)) return raw;
       let txt = plain;
       [...marks.entries()].sort((a, b) => b[0] - a[0]).forEach(([pos, name]) => { txt = txt.slice(0, pos) + '[' + name + ']' + txt.slice(pos); placed++ });
-      return txt;
+      placed += tail.length;
+      if (!tail.length) return txt;
+      const cells = tail.map(n => '[' + n + ']');
+      return tNext - words[words.length - 1].t > 6 && tail.length > 2 ? txt + '\n| ' + cells.slice(0, 16).join(' | ') + ' |' : txt + ' ' + cells.slice(0, 4).join(' ');
     });
     let result = out.join('\n');
     const first = S.length ? S[0].t : 0, intro = C.filter(c => c.t < first - 0.5);

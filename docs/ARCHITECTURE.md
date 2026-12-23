@@ -24,6 +24,8 @@ StageSheet is a static web app with no server and no build tools. Everything run
   - `src/retrieval.js` (`SSRetrieval`): downloads only what a source allows (`getContent`), links the user supplies (`fetchUrl`), and catalogue previews (`fetchPreview`). Refuses restricted sites with the reason.
   - `src/userimport.js` (`SSUserImport`): paste, TXT/ChordPro/LRC/PDF files, routing audio to transcription.
   - `src/normalize.js` (`SSNormalize`): any content (LRC, ChordPro, chords-over-lyrics, inline, plain, HTML) → song document. Keeps the original in `source.raw`.
+- `src/chordcharts.js` (`SSCharts`): open chord charts. Matches songs against `src/chordindex.json` (titles and file numbers only, built by `tools/build_chord_index.py`), fetches one chart on import, translates chord names, and combines them with lyrics. Registers itself as a source.
+- `src/staff.js` (`SSStaff`), `src/glyphs.js` (`SSGlyphs`): hook notation (key signature, measures, grand staff, transposing) and the symbol outlines it draws with.
 - `src/analysis.js` (`SSAnalysis`): key, tempo, time signature and chord-per-beat estimates from audio (FFT, chroma, onset autocorrelation). Suggestions only.
 - `src/transcribe.js` (`SSTranscribe`): audio decode, Whisper in a Web Worker (transformers.js), and `wordsToSheet()` which builds lines, sections, chord placement, timing and review flags.
 - `src/build.py`: writes `index.html`, `sw.js`, `manifest.webmanifest` and copies the scripts to the repo root for GitHub Pages.
@@ -64,6 +66,7 @@ Arrangements (`SSDiscovery`; all implement `searchArrangements, getArrangementMe
 
 | Provider | Import | Reason |
 |---|---|---|
+| ChoCo chord corpus (`src/chordcharts.js`) | direct (chords) | published under CC BY 4.0. About 1,200 songs are timed to the recording, so chords are placed on LRCLIB's timed lyrics; about 32,000 are bar charts, imported above the lyrics |
 | LRCLIB | direct (lyrics, timed when available) | open API that allows automated access |
 | Ultimate Guitar | link, then paste | terms forbid automated copying; no public API |
 | Songsterr | link | licensed tab player, no import API |
@@ -73,6 +76,8 @@ Arrangements (`SSDiscovery`; all implement `searchArrangements, getArrangementMe
 | Your own sites (Settings → Sources → Add a chord site) | link | URL template with `{query}`, `{title}`, `{artist}` |
 
 Not used, and why:
+- Chordonomicon (666,000 chord progressions): openly published, but its authors scraped it from Ultimate Guitar, whose terms forbid that.
+- ChoCo's Chordify, JAAH, Mozart and Band-in-a-Box parts: non-commercial terms, or can't be redistributed.
 - Genius API: returns song metadata but not lyrics; the lyrics are only on its web pages, which forbid scraping.
 - Musixmatch: lyrics are licensed for display in approved apps with a server-side key; free tier gives 30% of the lyrics.
 - Spotify audio features (key, tempo): closed to new apps since November 2024.
