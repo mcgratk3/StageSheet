@@ -6,6 +6,7 @@ Each feature is its own commit. To undo one: `git revert <commit>`, `python3 src
 
 | Change | Commit | Main files | To undo |
 |---|---|---|---|
+| Change a chord everywhere at once | 7b92109 | src/chordedit.js | revert it alone |
 | Hooks: notes tie across barlines | e860294 | src/staff.js | revert it alone |
 | Live song suggestions | e66d411 | src/suggest.js | revert it alone |
 | Chords no longer overlap in Tap & drag | 5c11edf | src/app.html | revert it alone |
