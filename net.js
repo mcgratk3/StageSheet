@@ -26,8 +26,9 @@
     try { const v = store && JSON.parse(store.getItem('ss.cache.' + k) || 'null'); if (v && Date.now() - v.t < ttl) { mem.set(k, v); return v.d } } catch (e) {}
     return undefined;
   }
-  function cacheSet(k, d) {
+  function cacheSet(k, d, persist = true) {
     const v = { t: Date.now(), d }; mem.set(k, v);
+    if (!persist) return;
     try { store && store.setItem('ss.cache.' + k, JSON.stringify(v)) } catch (e) { pruneCache() }
   }
   /* if storage fills up, drop the oldest cached responses (never user data) */
@@ -97,16 +98,16 @@
     return d;
   }
   /* JSONP for APIs that don't send CORS headers but do support callbacks (iTunes, Deezer) */
-  function jsonp(url, { cache = true, ttl = 7 * DAY, param = 'callback' } = {}) {
+  function jsonp(url, { cache = true, ttl = 7 * DAY, param = 'callback', persist = true } = {}) {
     if (cache) { const c = cacheGet(url, ttl); if (c !== undefined) return Promise.resolve(c) }
-    if (jsonpImpl) return Promise.resolve(jsonpImpl(url)).then(d => { if (cache) cacheSet(url, d); return d });
+    if (jsonpImpl) return Promise.resolve(jsonpImpl(url)).then(d => { if (cache) cacheSet(url, d, persist); return d });
     if (typeof document === 'undefined') return Promise.reject(new NetError('No network in this view', 'offline'));
     return new Promise((ok, no) => {
       const cb = 'ssjp' + Math.random().toString(36).slice(2);
       const s = document.createElement('script');
       const t = setTimeout(() => { cleanup(); no(new NetError('Timed out', 'timeout')) }, 12000);
       function cleanup() { clearTimeout(t); delete window[cb]; s.remove() }
-      window[cb] = d => { cleanup(); if (cache) cacheSet(url, d); ok(d) };
+      window[cb] = d => { cleanup(); if (cache) cacheSet(url, d, persist); ok(d) };
       s.onerror = () => { cleanup(); no(new NetError('Could not reach the service', 'blocked')) };
       s.src = url + (url.includes('?') ? '&' : '?') + param + '=' + cb;
       document.head.append(s);

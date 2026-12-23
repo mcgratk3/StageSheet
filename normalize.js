@@ -77,7 +77,7 @@
       let text = raw, pageTitle = '';
       if (fmt === 'html') { text = htmlToText(raw); pageTitle = titleFromHtml(raw).replace(/\s*[|–—-]\s*[^|–—-]*$/, '') }
       const p = Parse.parse(text, { detectTitle: c.detectTitle !== false && !meta.title, filename: c.filename, url: c.url, fallbackTitle: meta.title || pageTitle || c.fallbackTitle || '', now });
-      doc = { title: meta.title || p.title, artist: meta.artist || p.artist, album: meta.album || '', key: p.key, capo: p.capo, bpm: p.bpm || (meta.bpm ? String(meta.bpm) : ''), time: p.time, tuning: p.tuning, body: p.body, sync: [], warnings: p.warnings };
+      doc = { title: meta.title || p.title, artist: meta.artist || p.artist, album: meta.album || '', key: p.key, capo: p.capo, bpm: p.bpm || (meta.bpm ? String(meta.bpm) : ''), time: p.time, tuning: p.tuning, body: p.body, sync: c.sync || [], warnings: p.warnings };
       fmt = fmt === 'html' ? 'html:' + p.format : (fmt === 'auto' ? p.format : fmt);
     }
     if (!doc.bpm && meta.bpm) doc.bpm = String(meta.bpm);
