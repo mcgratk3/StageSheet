@@ -25,6 +25,7 @@ StageSheet is a static web app with no server and no build tools. Everything run
   - `src/userimport.js` (`SSUserImport`): paste, TXT/ChordPro/LRC/PDF files, routing audio to transcription.
   - `src/normalize.js` (`SSNormalize`): any content (LRC, ChordPro, chords-over-lyrics, inline, plain, HTML) → song document. Keeps the original in `source.raw`.
 - `src/chordcharts.js` (`SSCharts`): open chord charts. Matches songs against `src/chordindex.json` (titles and file numbers only, built by `tools/build_chord_index.py`), fetches one chart on import, translates chord names, and combines them with lyrics. Registers itself as a source.
+- `src/chordedit.js` (`SSChordEdit`): change or remove every instance of a chord.
 - `src/suggest.js` (`SSSuggest`): live suggestions under the song search box. On-device matches first, then Deezer (Apple Music as backup), with waiting between keystrokes and late answers dropped.
 - `src/staff.js` (`SSStaff`), `src/glyphs.js` (`SSGlyphs`): hook notation (key signature, measures, grand staff, transposing) and the symbol outlines it draws with.
 - `src/analysis.js` (`SSAnalysis`): key, tempo, time signature and chord-per-beat estimates from audio (FFT, chroma, onset autocorrelation). Suggestions only.
