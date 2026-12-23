@@ -1,6 +1,6 @@
 // Stagesheet offline cache. Version changes on every build so updates arrive on next open.
-const CACHE='stagesheet-d9f9e107dc';
-const SHELL=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./net.js','./sources.js','./glyphs.js','./staff.js','./parser.js','./normalize.js','./metadata.js','./discovery.js','./retrieval.js','./userimport.js','./analysis.js','./transcribe.js','./chordcharts.js','./suggest.js'];
+const CACHE='stagesheet-629e2d70c9';
+const SHELL=['./','./index.html','./manifest.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png','./net.js','./sources.js','./glyphs.js','./staff.js','./chordedit.js','./parser.js','./normalize.js','./metadata.js','./discovery.js','./retrieval.js','./userimport.js','./analysis.js','./transcribe.js','./chordcharts.js','./suggest.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==CACHE&&n.startsWith('stagesheet-')).map(n=>caches.delete(n)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{

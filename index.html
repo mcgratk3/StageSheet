@@ -169,6 +169,8 @@ button:disabled{opacity:.4}
 .vk{font-size:15px;font-weight:700;color:var(--acc);background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:1px 6px;touch-action:none;cursor:grab;white-space:nowrap}
 .chip{min-height:40px;border-radius:99px;font-weight:700;color:var(--acc);touch-action:none;padding:0 12px}
 .mod{min-height:38px;padding:0 10px;font-size:14px}
+.vp-scope{margin-top:6px}
+.vk.will{background:var(--acc);color:#fff;border-color:var(--acc)}
 .vpick{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;margin:2px 0 8px;font-size:16px;line-height:1.4;white-space:normal;-webkit-user-select:auto;user-select:auto;transform-origin:top}
 .dragghost{position:fixed;left:0;top:0;z-index:70;pointer-events:none;font-weight:700;font-size:18px;color:#fff;background:var(--acc);border-radius:9px;padding:3px 10px;box-shadow:0 8px 24px rgb(0 0 0/.3)}
 .dragghost.del{background:var(--mute);opacity:.7}
@@ -394,7 +396,7 @@ button.small{min-height:40px;font-size:14px}
           <div class="row"><label class="grow" for="e-body">Lyrics and chords</label><div class="seg"><button id="m-vis" aria-pressed="true">Tap &amp; drag</button><button id="m-txt" aria-pressed="false">Text</button></div></div>
           <div id="vis-wrap" style="margin-top:6px">
             <div class="row"><div id="v-pal" class="row grow"></div><button id="v-undo" disabled>Undo</button></div>
-            <p class="help">Tap a syllable to add or change its chord. Drag a chord to move it, or drag it off the lyrics to remove it. Drag a chip from the row above onto a syllable to add it. Edit the words themselves in Text.</p>
+            <p class="help">Tap a syllable to add or change its chord. To change a chord everywhere, tap it and choose <b>All</b>. Drag a chord to move it, or drag it off the lyrics to remove it. Drag a chip from the row above onto a syllable to add it. Edit the words themselves in Text.</p>
             <div id="vis" class="vis"></div>
           </div>
           <div id="txt-wrap" class="hide">
@@ -428,6 +430,7 @@ button.small{min-height:40px;font-size:14px}
 <script src="sources.js"></script>
 <script src="glyphs.js"></script>
 <script src="staff.js"></script>
+<script src="chordedit.js"></script>
 <script src="parser.js"></script>
 <script src="normalize.js"></script>
 <script src="metadata.js"></script>
@@ -979,14 +982,17 @@ function setChord(l,p,name){
   if(!name){if(i>=0)L.ch.splice(i,1)}else if(i>=0)L.ch[i].n=name;else L.ch.push({p,n:name});
   visCommit();
 }
+let vAll=false;  // picker scope: this chord only, or every one like it (chordedit.js)
 function visPicker(){
   document.querySelector('.vpick')?.remove();
   if(!vsel)return;
   const line=$('vis').querySelector(`[data-line="${vsel.l}"]`);if(!line){vsel=null;return}
   const i=chordAt(vsel.l,vsel.p),cur=i>=0?vl[vsel.l].ch[i].n:'';
   const L=vl[vsel.l];const word=(L.text.slice(0,vsel.p).match(/\S*$/)[0]+L.text.slice(vsel.p).match(/^\S*/)[0])||'end of line';
+  const n=cur?SSChordEdit.count($('e-body').value,cur):0;vAll=false;
   const d=document.createElement('div');d.className='vpick';
   d.innerHTML=`<div class="row"><span class="status grow">Chord on “${esc(word)}”</span>${cur?'<button id="vp-rm" class="ghost" style="color:var(--acc)">Remove</button>':''}<button id="vp-x" class="ghost">Close</button></div>
+  ${n>1?`<div class="seg vp-scope" role="group" aria-label="Which chords to change"><button data-scope="one" aria-pressed="true">Just this ${esc(cur)}</button><button data-scope="all" aria-pressed="false">All ${n} ${esc(cur)} chords</button></div>`:''}
   <div class="row" style="margin-top:6px"><input id="vp-in" value="${esc(cur)}" placeholder="Type any chord, e.g. F#m7" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1 1 140px"><button id="vp-ok" class="pri">Set</button></div>
   <div class="row" style="margin-top:6px">${['m','7','maj7','m7','sus2','sus4','add9','dim','/'].map(q=>`<button class="mod" data-mod="${q}">${q}</button>`).join('')}</div>
   <div class="row" style="margin-top:6px">${suggestions().map(c=>`<button class="chip" data-pick="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
@@ -1008,6 +1014,9 @@ $('vis').addEventListener('click',e=>{
   const pk=e.target.closest('.vpick');
   if(pk){
     const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.scope){vAll=b.dataset.scope==='all';for(const o of b.parentElement.children)o.setAttribute('aria-pressed',String(o===b));
+      const rm=$('vp-rm');rm.textContent=vAll?'Remove all':'Remove';$('vp-ok').textContent=vAll?'Change all':'Set';markAll();return}
+    if(vAll&&(b.id==='vp-rm'||b.id==='vp-ok'||b.dataset.pick)){changeAll(b.id==='vp-rm'?'':b.dataset.pick||$('vp-in').value,b.id==='vp-rm');return}
     if(b.id==='vp-x'){vsel=null;visRender()}
     else if(b.id==='vp-rm'){setChord(vsel.l,vsel.p,'');vsel=null;visRender()}
     else if(b.id==='vp-ok'){const v=$('vp-in').value;const s=vsel;setChord(s.l,s.p,v);vsel=null;visRender();flash(s)}
@@ -1019,6 +1028,17 @@ $('vis').addEventListener('click',e=>{
   vsel={l:+c.dataset.l,p:+c.dataset.p};visRender();
 });
 $('vis').addEventListener('keydown',e=>{if(e.target.id==='vp-in'&&e.key==='Enter'){e.preventDefault();$('vp-ok').click()}if(e.key==='Escape'){vsel=null;visRender()}});
+const vkOf=n=>[...$('vis').querySelectorAll('.vk')].filter(k=>k.textContent===n);
+/* show which chords are about to change */
+function markAll(){const i=chordAt(vsel.l,vsel.p),n=i>=0?vl[vsel.l].ch[i].n:'';$('vis').querySelectorAll('.vk.will').forEach(k=>k.classList.remove('will'));if(vAll)vkOf(n).forEach(k=>k.classList.add('will'))}
+function changeAll(to,remove){
+  const i=chordAt(vsel.l,vsel.p);if(i<0)return;const from=vl[vsel.l].ch[i].n;to=String(to).replace(/[\[\]]/g,'').trim();
+  if(!remove&&(!to||to===from)){pulse($('vp-in'));return}
+  snap();const r=SSChordEdit.replaceAll($('e-body').value,from,to),top=$('vis').scrollTop;
+  $('e-body').value=r.body;vsel=null;visLoad();visRender();preview();visPalette();$('vis').scrollTop=top;
+  if(to)vkOf(to).forEach(pulse);
+  toast(remove?`Removed ${r.count} ${from} chords. Undo is at the top.`:`Changed ${r.count} chords from ${from} to ${to}. Undo is at the top.`);
+}
 function flash(s){const k=$('vis').querySelector(`.c[data-l="${s.l}"][data-p="${s.p}"] .vk`);if(k)pulse(k)}
 /* drag: chords on the sheet, and chips from the suggestion row */
 function startDrag(e,src){
