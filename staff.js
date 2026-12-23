@@ -10,7 +10,7 @@
  *          '+' stacks notes: C3+E3+G3h. 'rq' is a rest. '|' is a barline, '||' a double one.
  *
  * Bars come from typed '|'. If there are none, notes are split by the time signature
- * (4/4 when the song has no time set). Both hands line up beat by beat.
+ * (4/4 when the song has no time set). A note that crosses a barline is tied over it. Both hands line up beat by beat.
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./glyphs.js'));
@@ -64,14 +64,44 @@
     }
     return { events, bad };
   }
+  /* a length as printable notes, longest first; null when it can't be written */
+  const LENGTHS = [[6, 'w', 1], [4, 'w'], [3, 'h', 1], [2, 'h'], [1.5, 'q', 1], [1, 'q'], [.75, 'e', 1], [.5, 'e'], [.375, 's', 1], [.25, 's']];
+  function pieces(beats) {
+    const out = []; let left = beats;
+    while (left > 1e-6) { const p = LENGTHS.find(l => l[0] <= left + 1e-6); if (!p) return null; out.push({ d: p[1], dot: !!p[2], beats: p[0] }); left -= p[0] }
+    return out;
+  }
+  /* A note that runs past the end of a bar is split there and tied (cont: it continues the one before;
+   * tie: it is held into the next one). Between typed barlines only the last note can cross: when more
+   * notes follow it, the bar itself is too long, and it is left as written for check() to point out. */
   function measures(notes, time, oct, keepOpen) {
-    const { events, bad } = parse(notes, oct), typed = events.some(e => e.bar), out = [];
-    let cur = { ev: [], beats: 0 };
-    for (const e of events) {
-      if (e.bar) { if (cur.ev.length || out.length) { cur.dbl = e.bar === '||'; out.push(cur) } cur = { ev: [], beats: 0 }; continue }
-      e.at = cur.beats; cur.ev.push(e); cur.beats += e.beats;
-      if (!typed && cur.beats >= time.beats - 1e-6) { out.push(cur); cur = { ev: [], beats: 0 } }
+    const { events, bad } = parse(notes, oct), typed = events.some(e => e.bar), out = [], B = time.beats;
+    let cur = { ev: [], beats: 0 }, crossed = false;
+    const add = e => { e.at = cur.beats; cur.ev.push(e); cur.beats += e.beats };
+    const close = () => { out.push(cur); cur = { ev: [], beats: 0 } };
+    function split(e) {
+      const room = B - cur.beats, head = pieces(room), groups = [head && head.reverse()];
+      let left = e.beats - room;
+      while (left > 1e-6) { groups.push(pieces(Math.min(B, left))); left -= B }
+      if (groups.some(g => !g)) return false;
+      const parts = groups.flat(), last = parts[parts.length - 1];
+      groups.forEach(g => {
+        for (const p of g) add({ ...e, ...p, cont: p !== parts[0], tie: !e.rest && p !== last });
+        if (cur.beats >= B - 1e-6) close();
+      });
+      return true;
     }
+    events.forEach((e, i) => {
+      if (e.bar) {
+        if (crossed) { crossed = false; if (e.bar === '||') out[out.length - 1].dbl = true; return }   // the split already ended this bar
+        if (cur.ev.length || out.length) { cur.dbl = e.bar === '||'; close() }
+        return;
+      }
+      const crosses = cur.beats < B - 1e-6 && cur.beats + e.beats > B + 1e-6, next = events[i + 1];
+      if (crosses && (!typed || !next || next.bar) && split(e)) { crossed = typed; return }
+      add(e);
+      if (!typed && cur.beats >= B - 1e-6) close();
+    });
     if (cur.ev.length || (keepOpen && typed)) out.push(cur);
     return { list: out, bad };
   }
@@ -79,17 +109,20 @@
   /* what to fix, in words; '' when all is well */
   function check(h, time) {
     const T = timeSig(time), hands = [['', h.notes, 4]]; if (h.lh) { hands[0][0] = 'Right hand: '; hands.push(['Left hand: ', h.bass, 3]) }
-    const msg = [], count = [];
+    const msg = [], count = []; let tied = false;
     for (const [who, txt, oct] of hands) {
-      const r = measures(txt, T, oct); count.push(r.list.length);
+      const r = measures(txt, T, oct); count.push(r.list.length); tied = tied || r.list.some(m => m.ev.some(e => e.cont));
       if (r.bad.length) msg.push(who + 'can’t read ' + r.bad.slice(0, 3).join(' '));
       if (T.known) r.list.forEach((m, i) => {
         const short = m.beats < T.beats - 1e-6, edge = i === 0 || i === r.list.length - 1;   // pickup and last bars may be short
-        if (m.ev.length && (m.beats > T.beats + 1e-6 || (short && !edge))) msg.push(`${who}measure ${i + 1} has ${+(m.beats * T.den / 4).toFixed(2)} of ${T.num} beats`);
+        if (m.ev.length && (m.beats > T.beats + 1e-6 || (short && !edge))) {
+          const held = m.ev.filter(e => e.cont).reduce((a, e) => a + e.beats, 0), n = b => +(b * T.den / 4).toFixed(2);
+          msg.push(`${who}measure ${i + 1} has ${n(m.beats)} of ${T.num} beats${held ? ` (${n(held)} held over)` : ''}`);
+        }
       });
     }
     const n = Math.max(...count);
-    return (n ? n + ' measure' + (n > 1 ? 's' : '') : '') + (msg.length ? (n ? ' · ' : '') + msg.join(' · ') : '');
+    return (n ? n + ' measure' + (n > 1 ? 's' : '') + (tied && !T.known ? ', counted in 4/4' : '') : '') + (msg.length ? (n ? ' · ' : '') + msg.join(' · ') : '');
   }
 
   /* ---------- rewriting notes ---------- */
@@ -127,6 +160,7 @@
       if (!e.pitches) continue;
       e.notes = e.pitches.map(p => {
         const a = p.alt === null ? (kn ? alt[p.L] || 0 : 0) : p.alt, id = p.L + p.oct, now = id in state ? state[id] : alt[p.L] || 0;
+        if (e.cont) return { s: p.oct * 7 + LI[p.L] - (bass ? 18 : 30), acc: '' };   // the tie carries the accidental
         state[id] = a;
         return { s: p.oct * 7 + LI[p.L] - (bass ? 18 : 30), acc: a === now ? '' : a === 1 ? 'sharp' : a === -1 ? 'flat' : 'nat' };
       }).sort((x, y) => x.s - y.s);
@@ -165,6 +199,24 @@
     return out.join('');
   }
 
+  /* ties: a curve between two heads, or two half curves when the second is on the next line */
+  function drawTies(evs, rowEnds) {
+    const out = [], curve = (x1, x2, y, dir) => {
+      const h = Math.min(9, 4 + (x2 - x1) * .08), m = (x1 + x2) / 2;
+      out.push(`<path class="tie" d="M${r2(x1)} ${r2(y)}Q${r2(m)} ${r2(y + dir * h * 1.5)} ${r2(x2)} ${r2(y)}Q${r2(m)} ${r2(y + dir * (h * 1.5 + 3))} ${r2(x1)} ${r2(y)}Z"/>`);
+    };
+    evs.forEach((e, i) => {
+      const to = evs[i + 1]; if (!e.tie || !to) return;
+      e.notes.forEach((n, k) => {
+        const dir = e.notes.length === 1 ? (e.up ? 1 : -1) : k < e.notes.length / 2 ? 1 : -1;
+        const y = b => b - n.s * G / 2 + dir * 6.5, x1 = e.x + (e.d === 'w' ? 14 : 9), x2 = to.x + 3;
+        if (to.row === e.row) curve(x1, x2, y(e.bot), dir);
+        else { curve(x1, Math.max(rowEnds[e.row] - 2, x1 + 10), y(e.bot), dir); curve(to.x - 10, x2, y(to.bot), dir) }
+      });
+    });
+    return out.join('');
+  }
+
   function render(h, { key = '', time = '', max = 640, edit = false } = {}) {
     const K = keySig(key), T = timeSig(time), grand = !!h.lh;
     const hands = [measures(h.notes, T, 4, edit).list]; if (grand) hands.push(measures(h.bass, T, 3, edit).list);
@@ -195,11 +247,12 @@
       if (!row || row.w + w > max) { row = { bars: [], head: headW(!rows.length), w: headW(!rows.length) }; rows.push(row) }
       row.bars.push(b); row.w += w;
     }
-    const W = rows.length > 1 ? Math.max(max, ...rows.map(r => r.w)) : Math.max(row.w, 170), out = [];
+    const rowEnds = [], W = rows.length > 1 ? Math.max(max, ...rows.map(r => r.w)) : Math.max(row.w, 170), out = [];
     rows.forEach((r, ri) => {
       const flex = r.bars.reduce((a, b) => a + b.flex, 0), last = ri === rows.length - 1;
       const f = last && rows.length > 1 && r.w < W * .65 ? 1 : (W - r.w + flex) / flex, w = r.w - flex + flex * f;
       const y0 = ri * rowH + padT, bots = [y0 + 40]; if (grand) bots.push(y0 + 40 + mid + 40);
+      rowEnds.push(w);
       const topY = y0, botY = bots[bots.length - 1];
       bots.forEach((bot, j) => {
         for (let i = 0; i < 5; i++) out.push(`<line x1="${left}" x2="${r2(w)}" y1="${bot - i * G}" y2="${bot - i * G}" stroke="currentColor" stroke-width="1" opacity=".7"/>`);
@@ -222,12 +275,13 @@
         for (const c of b.cols) { x += c.pre; xs[c.t] = x; x += c.sp * f }
         x = x0 + b.fix + b.flex * f;
         b.ms.forEach((m, j) => {
-          for (const e of m.ev) out.push(drawEvent(e, xs[Math.round(e.at * 1000)], bots[j]));
+          for (const e of m.ev) { e.x = xs[Math.round(e.at * 1000)]; e.row = ri; e.bot = bots[j]; out.push(drawEvent(e, e.x, e.bot)) }
           if (!m.ev.length && some) out.push(gl('rw', (x0 + x) / 2 - 5, bots[j] - 3 * G));
         });
         if (b.dbl) { out.push(ln(x - 5, topY, x - 5, botY, 1.2), ln(x - 1.5, topY, x - 1.5, botY, 3)) } else out.push(ln(x - .6, topY, x - .6, botY, 1.2));
       }
     });
+    for (const list of hands) out.push(drawTies(list.flatMap(m => m.ev), rowEnds));
     const H = rowH * rows.length;
     return `<svg class="staff" viewBox="0 0 ${r2(W)} ${r2(H)}" style="width:calc(var(--staff,92px) * ${r2(W / BASE)});aspect-ratio:${r2(W)}/${r2(H)}" fill="currentColor" role="img" aria-label="Hook notation, ${N} measure${N > 1 ? 's' : ''}${K.known && key ? ', key of ' + String(key).replace(/[^\w#♯♭ ]/g, '') : ''}${grand ? ', both hands' : ''}">${out.join('')}</svg>`;
   }
