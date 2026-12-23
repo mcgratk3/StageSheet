@@ -25,6 +25,7 @@ StageSheet is a static web app with no server and no build tools. Everything run
   - `src/userimport.js` (`SSUserImport`): paste, TXT/ChordPro/LRC/PDF files, routing audio to transcription.
   - `src/normalize.js` (`SSNormalize`): any content (LRC, ChordPro, chords-over-lyrics, inline, plain, HTML) → song document. Keeps the original in `source.raw`.
 - `src/chordcharts.js` (`SSCharts`): open chord charts. Matches songs against `src/chordindex.json` (titles and file numbers only, built by `tools/build_chord_index.py`), fetches one chart on import, translates chord names, and combines them with lyrics. Registers itself as a source.
+- `src/suggest.js` (`SSSuggest`): live suggestions under the song search box. On-device matches first, then Deezer (Apple Music as backup), with waiting between keystrokes and late answers dropped.
 - `src/staff.js` (`SSStaff`), `src/glyphs.js` (`SSGlyphs`): hook notation (key signature, measures, grand staff, transposing) and the symbol outlines it draws with.
 - `src/analysis.js` (`SSAnalysis`): key, tempo, time signature and chord-per-beat estimates from audio (FFT, chroma, onset autocorrelation). Suggestions only.
 - `src/transcribe.js` (`SSTranscribe`): audio decode, Whisper in a Web Worker (transformers.js), and `wordsToSheet()` which builds lines, sections, chord placement, timing and review flags.
@@ -106,3 +107,12 @@ No environment variables, and no keys in the code. The keyless sources work out 
 1. GitHub repo → Settings → Pages → deploy from `main`, `/ (root)`. Free accounts need the repo to be public.
 2. After changing `src/`, run `python3 src/build.py` and commit.
 3. Tests: `node --test test/*.test.js` (Node 18+).
+
+## Undoing a change
+
+Each feature is one commit that touches only source files. Built files (`index.html`, `sw.js` and the copied scripts in the repo root) are committed separately as "Build site", so reverts don't clash with them:
+
+1. `git revert <commit>`
+2. `python3 src/build.py`, run the tests, commit and push.
+
+`CHANGELOG.md` lists each change with its commit and files.

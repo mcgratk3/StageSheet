@@ -51,8 +51,8 @@
         links: [{ name: 'Apple Music', url: r.trackViewUrl }].filter(l => l.url), preview: r.previewUrl || ''
       });
     },
-    async search(q) {
-      const d = await Net.jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=15&term=' + enc(term(q)));
+    async search(q, opts) {
+      const d = await Net.jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=15&term=' + enc(term(q)), opts);
       return (d && d.results || []).filter(r => r.kind === 'song').map(itunes.normalize);
     },
     async lookup(id) {
@@ -73,9 +73,9 @@
         links: [{ name: 'Deezer', url: r.link }].filter(l => l.url), preview: r.preview || ''
       });
     },
-    async search(q) {
+    async search(q, opts) {
       const qs = q.title && q.artist ? 'track:"' + q.title.replace(/"/g, '') + '" artist:"' + q.artist.replace(/"/g, '') + '"' : term(q);
-      const d = await Net.jsonp('https://api.deezer.com/search?output=jsonp&limit=12&q=' + enc(qs));
+      const d = await Net.jsonp('https://api.deezer.com/search?output=jsonp&limit=12&q=' + enc(qs), opts);
       if (d && d.error) throw new Error(d.error.message || 'Deezer error');
       return (d && d.data || []).map(deezer.normalize);
     },

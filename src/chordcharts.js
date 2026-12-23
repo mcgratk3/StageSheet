@@ -190,5 +190,5 @@
     return { ...content, raw, sync: r.sync, heard: heard(chart), placed: r.placed, note, meta: { ...content.meta, title: song.title || content.meta.title, artist: song.artist || content.meta.artist, album: song.album || '' } };
   }
 
-  return { provider, load, has, match, withLyrics, chordName, keyOf, readJams, chartText, combine, _setIndex(f) { index = null; loading = null; loadJSON = f } };
+  return { provider, load, list: () => index && index.d.songs, has, match, withLyrics, chordName, keyOf, readJams, chartText, combine, _setIndex(f) { index = null; loading = null; loadJSON = f } };
 });
