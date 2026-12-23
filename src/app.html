@@ -942,11 +942,14 @@ function visRender(){
   const html=vl.map((L,i)=>{
     if(L.raw!==undefined)return `<div class="vl raw">${esc(L.raw)||' '}</div>`;
     let s='';
+    /* widen the text where the next chord would sit on top of this one */
+    const pad={},at=L.ch.map(c=>({p:Math.min(c.p,L.text.length),w:c.n.length*9+18})).sort((a,b)=>a.p-b.p);
+    at.forEach((c,j)=>{const n=at[j+1];if(n&&n.p>c.p){const need=c.w-(n.p-c.p)*7;if(need>0)pad[n.p-1]=need}});
     for(let p=0;p<=L.text.length;p++){
       const here=L.ch.map((c,ci)=>({...c,ci})).filter(c=>Math.min(c.p,L.text.length)===p);
       const ks=here.length?`<span class="ks">${here.map(c=>`<b class="vk" data-l="${i}" data-ci="${c.ci}">${esc(c.n)}</b>`).join('')}</span>`:'';
       const sel=vsel&&vsel.l===i&&vsel.p===p?' sel':'';
-      s+=p<L.text.length?`<span class="c${sel}" data-l="${i}" data-p="${p}">${esc(L.text[p])}${ks}</span>`:`<span class="c vend${sel}" data-l="${i}" data-p="${p}"> ${ks}</span>`;
+      s+=p<L.text.length?`<span class="c${sel}" data-l="${i}" data-p="${p}"${pad[p]?` style="margin-right:${pad[p]}px"`:''}>${esc(L.text[p])}${ks}</span>`:`<span class="c vend${sel}" data-l="${i}" data-p="${p}"> ${ks}</span>`;
     }
     return `<div class="vl" data-line="${i}">${s}</div>`;
   }).join('');
