@@ -87,6 +87,12 @@ svg.staff{display:block;height:auto;max-width:100%;color:var(--ink)}
 .hk textarea{min-height:0;height:auto;font-family:ui-monospace,Menlo,monospace;font-size:16px;resize:vertical}
 .hk-lab{font-size:13px;color:var(--mute);margin:0}
 .hk-prev svg.staff{--staff:100px}
+.hk-del{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .24s cubic-bezier(.2,.8,.2,1),opacity .2s}
+.hk-del>div{overflow:hidden;visibility:hidden}
+.hk.asking .hk-del{grid-template-rows:1fr;opacity:1}
+.hk.asking .hk-del>div{visibility:visible}
+.hk.asking{border-color:var(--acc)}
+.hk.asking>:not(.hk-del){opacity:.35;pointer-events:none}
 
 /* perform */
 #perform{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
@@ -651,6 +657,7 @@ function openEditor(id,draft,from){
   undo=[];$('v-undo').disabled=true;
   preview();setMode(vMode);
 }
+const hookTag=n=>new RegExp('^[ \\t]*\\{\\s*hook\\s*:?\\s*'+String(n||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\s*\\}[ \\t]*\\n?','gim');
 /* redraw the editor's staffs, e.g. after the key or time signature changes */
 function drawHooks(){
   const song={key:$('e-key').value,time:$('e-time').value};
@@ -660,6 +667,7 @@ function drawHooks(){
 function renderHooks(pin){
   $('e-hooks').innerHTML=edHooks.map((h,i)=>{const area=(f,ph,lab)=>`<textarea class="hk-notes" data-f="${f}" id="hk-${f}-${esc(h.id)}" rows="2" placeholder="${ph}" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="${lab}">${esc(h[f]||'')}</textarea>`;
     return `<div class="hk" data-i="${i}">
+      <div class="hk-del" role="alertdialog" aria-label="Remove hook"><div><div class="row"><span class="grow">Remove <b class="hk-delname"></b>? Its notes${hookTag(h.name).test($('e-body').value)?' and its place in the lyrics':''} will be deleted.</span><button data-hkeep>Keep it</button><button class="pri" data-hyes="${i}">Remove hook</button></div></div></div>
       <div class="row"><input class="grow hk-name" id="hkn-${esc(h.id)}" value="${esc(h.name)}" placeholder="Hook name" aria-label="Hook name" style="flex-basis:140px"><button data-ins="${i}">Insert at cursor</button><button data-hdel="${i}" aria-label="Remove hook">✕</button></div>
       ${h.lh?`<label class="hk-lab" for="hk-notes-${esc(h.id)}">Right hand</label>`:''}${area('notes','E4q G4q A4h | B4e A4e G4q',h.lh?'Right hand notes':'Hook notes')}
       ${h.lh?`<label class="hk-lab" for="hk-bass-${esc(h.id)}">Left hand</label>${area('bass','C3h G2h | A2+E3w','Left hand notes')}`:''}
@@ -889,12 +897,17 @@ $('e-addhook').onclick=e=>{pulse(e.currentTarget);edHooks.push({id:uid(),name:'H
 $('e-hooks').onclick=e=>{
   const ins=e.target.closest('[data-ins]'),del=e.target.closest('[data-hdel]');
   if(ins){const h=edHooks[+ins.dataset.ins],ta=$('e-body'),p=ta.selectionStart??ta.value.length;const before=ta.value.slice(0,p),after=ta.value.slice(p);const tag=(before&&!before.endsWith('\n')?'\n':'')+`{hook: ${h.name}}`+(after.startsWith('\n')?'':'\n');ta.value=before+tag+after;preview();toast('Hook placed in lyrics')}
-  if(del){edHooks.splice(+del.dataset.hdel,1);renderHooks();preview();return}
-  const bar=e.target.closest('[data-hbar]'),lh=e.target.closest('[data-hlh]');
+  if(del){const c=del.closest('.hk');c.querySelector('.hk-delname').textContent=edHooks[+del.dataset.hdel].name||'this hook';c.classList.add('asking');c.querySelector('[data-hkeep]').focus();return}
+  const keep=e.target.closest('[data-hkeep]'),yes=e.target.closest('[data-hyes]'),bar=e.target.closest('[data-hbar]'),lh=e.target.closest('[data-hlh]');
+  if(keep){const c=keep.closest('.hk');c.classList.remove('asking');c.querySelector('[data-hdel]').focus()}
+  if(yes){const h=edHooks[+yes.dataset.hyes],same=edHooks.filter(x=>x.name.toLowerCase()===h.name.toLowerCase()).length>1;snap(true);
+    edHooks.splice(+yes.dataset.hyes,1);if(h.name&&!same)$('e-body').value=$('e-body').value.replace(hookTag(h.name),'');
+    renderHooks();if(vMode==='vis'){visLoad();visRender()}preview();toast('Hook removed. Undo brings it back.')}
   if(bar){const h=edHooks[+bar.dataset.hbar],c=bar.closest('.hk'),ta=c.querySelector('#'+CSS.escape(hookField||'x'))||c.querySelector('.hk-notes');
     ta.value=barred(ta.value,ta.dataset.f==='bass'?3:4)+' | ';h[ta.dataset.f]=ta.value;drawHooks();preview();ta.focus();ta.setSelectionRange(ta.value.length,ta.value.length)}
   if(lh){const h=edHooks[+lh.dataset.hlh],id=h.id;h.lh=!h.lh;renderHooks();preview();if(h.lh)$('hk-bass-'+id)?.focus()}
 };
+$('e-hooks').addEventListener('keydown',e=>{const c=e.target.closest('.hk.asking');if(c&&e.key==='Escape'){e.stopPropagation();c.querySelector('[data-hkeep]').click()}});
 /* write out the barlines that were being placed automatically, so adding one keeps the rest */
 function barred(txt,oct){
   if(!txt.trim()||txt.includes('|'))return txt.trimEnd();
@@ -909,7 +922,7 @@ function parseLine(s){let text='',ch=[],re=/\[([^\]]*)\]/g,m,last=0;while((m=re.
 function serLine(o){const ch=[...o.ch].sort((a,b)=>a.p-b.p);let out='',i=0;for(const c of ch){const p=Math.min(c.p,o.text.length);out+=o.text.slice(i,p)+'['+c.n+']';i=p}return (out+o.text.slice(i)).replace(/\s+$/,'')}
 function visLoad(){let t=false;vl=$('e-body').value.split('\n').map(s=>{const x=s.trim();if(/^\{\s*(sot|start_of_tab)\s*\}$/i.test(x)){t=true;return{raw:s}}if(/^\{\s*(eot|end_of_tab)\s*\}$/i.test(x)){t=false;return{raw:s}}return t||isRawLine(s)?{raw:s}:parseLine(s)})}
 function visCommit(){$('e-body').value=vl.map(L=>L.raw!==undefined?L.raw:serLine(L)).join('\n');preview();visPalette()}
-function snap(){undo.push({b:$('e-body').value,k:$('e-key').value,h:JSON.stringify(edHooks)});if(undo.length>60)undo.shift();$('v-undo').disabled=false}
+function snap(all){undo.push({b:$('e-body').value,k:$('e-key').value,h:JSON.stringify(edHooks),all,p:$('e-pin').value});if(undo.length>60)undo.shift();$('v-undo').disabled=false}
 function songChords(){const seen=[];for(const m of $('e-body').value.matchAll(/\[([^\]]+)\]/g)){const c=m[1].trim();if(isChord(c)&&!seen.includes(c))seen.push(c)}return seen}
 function diatonic(){
   const k=$('e-key').value.trim()||(songChords()[0]||'');const m=k.match(/^([A-G])(#|b)?(m(?!aj))?/);if(!m)return[];
@@ -967,7 +980,7 @@ function setMode(m){
   if(m==='vis'){vsel=null;visLoad();visRender();visPalette()}
 }
 $('m-vis').onclick=()=>setMode('vis');$('m-txt').onclick=()=>setMode('txt');
-$('v-undo').onclick=()=>{if(!undo.length)return;const u=undo.pop();$('e-body').value=u.b;if($('e-key').value!==u.k){$('e-key').value=u.k;$('e-key').dataset.prev=u.k;edHooks=JSON.parse(u.h);renderHooks()}$('v-undo').disabled=!undo.length;visLoad();visRender();preview();visPalette()};
+$('v-undo').onclick=()=>{if(!undo.length)return;const u=undo.pop();$('e-body').value=u.b;if(u.all||$('e-key').value!==u.k){$('e-key').value=u.k;$('e-key').dataset.prev=u.k;edHooks=JSON.parse(u.h);renderHooks(u.p)}$('v-undo').disabled=!undo.length;visLoad();visRender();preview();visPalette()};
 $('e-key').addEventListener('input',visPalette);
 $('vis').addEventListener('click',e=>{
   if(noClick){noClick=false;return}
