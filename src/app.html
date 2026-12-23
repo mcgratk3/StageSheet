@@ -401,7 +401,7 @@ button.small{min-height:40px;font-size:14px}
           <div class="row" style="margin-top:8px"><button id="e-dup">Save a copy as a new arrangement</button><button id="e-src" class="hide" aria-expanded="false">Original import</button></div>
           <div class="exp" id="x-src"><div><div class="card"><div class="row"><span class="status grow" id="src-info"></span><button id="src-reparse">Re-parse original</button></div><pre class="tab" id="src-raw" style="max-height:30vh;overflow:auto;margin-top:8px"></pre></div></div></div>
           <h3 style="margin:18px 0 0;font-size:18px">Hooks</h3>
-          <p class="help">Type notes as letter, octave, length: <code>E4q G4q A4h | B4e A4e G4q</code>. Lengths are <code>w h q e s</code> (whole to sixteenth), <code>.</code> for dotted, <code>rq</code> for a rest, <code>+</code> to stack notes (<code>C3+E3+G3h</code>), <code>|</code> for a barline. Notes follow the song's key: in E, <code>F4</code> is F♯. Write <code>Fn4</code> for a natural, or <code>#</code> and <code>b</code> for other sharps and flats. Middle C is C4.</p>
+          <p class="help">Type notes as letter, octave, length: <code>E4q G4q A4h | B4e A4e G4q</code>. Lengths are <code>w h q e s</code> (whole to sixteenth), <code>.</code> for dotted, <code>rq</code> for a rest, <code>+</code> to stack notes (<code>C3+E3+G3h</code>), <code>|</code> for a barline. A note that runs past the end of a measure is tied into the next one. Notes follow the song's key: in E, <code>F4</code> is F♯. Write <code>Fn4</code> for a natural, or <code>#</code> and <code>b</code> for other sharps and flats. Middle C is C4.</p>
           <div id="e-hooks"></div>
           <div class="row" style="margin-top:8px">
             <button id="e-addhook">Add hook</button>
@@ -924,7 +924,7 @@ $('e-hooks').addEventListener('keydown',e=>{const c=e.target.closest('.hk.asking
 /* write out the barlines that were being placed automatically, so adding one keeps the rest */
 function barred(txt,oct){
   if(!txt.trim()||txt.includes('|'))return txt.trimEnd();
-  const n=SSStaff.measures(txt,SSStaff.timeSig($('e-time').value),oct).list.map(m=>m.ev.length),toks=SSStaff.tokens(txt),out=[];
+  const n=SSStaff.measures(txt,SSStaff.timeSig($('e-time').value),oct).list.map(m=>m.ev.filter(e=>!e.cont).length).filter(Boolean),toks=SSStaff.tokens(txt),out=[];
   for(const k of n)out.push(toks.splice(0,k).join(' '));return out.join(' | ');
 }
 /* ---------- tap & drag chord editor ---------- */

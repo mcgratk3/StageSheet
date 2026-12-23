@@ -47,3 +47,29 @@ test('older hooks keep their pitches when adopted',()=>{
 test('unsafe text never reaches the drawing',()=>{
   assert.ok(!/<script|"onload|onload=/.test(S.render({notes:'<script>'},{key:'E"onload=x',time:'<script>/4'})));
 });
+const show=(n,t,o)=>S.measures(n,S.timeSig(t),4,o).list.map(m=>m.ev.map(e=>(e.rest?'r':e.pitches.map(p=>p.L).join('+'))+e.d+(e.dot?'.':'')+(e.tie?'~':'')).join(' '));
+test('a note crossing the barline is split and tied, with or without typed bars',()=>{
+  const want=['Cq Dq Eq Fe Ge~','Gq Aq Bh'];
+  assert.deepEqual(show('C4q D4q E4q F4e G4q. A4q B4h','4/4'),want);
+  assert.deepEqual(show('C4q D4q E4q F4e G4q. | A4q B4h','4/4'),want);
+  assert.deepEqual(show('C4q D4q E4q F4e G4q. | A4q B4h',''),want);
+  assert.equal(S.check({notes:'C4q D4q E4q F4e G4q. | A4q B4h'},'4/4'),'2 measures');
+  assert.equal(S.check({notes:'C4h. D4h'},''),'2 measures, counted in 4/4');
+});
+test('ties: last note, long notes over several bars, rests, other meters, stacked notes',()=>{
+  assert.deepEqual(show('C4h. D4h','4/4'),['Ch. Dq~','Dq']);
+  assert.deepEqual(show('C4q D4w. | E4h.','4/4'),['Cq Dh.~','Dh. Eq~','Eh']);
+  assert.deepEqual(show('C4q D4w','2/4'),['Cq Dq~','Dh~','Dq']);
+  assert.deepEqual(show('C4h. rh C4h.','4/4'),['Ch. rq','rq Ch.']);
+  assert.deepEqual(show('C4q. D4q E4q | F4q.','6/8'),['Cq. Dq Ee~','Ee Fq.']);
+  assert.deepEqual(show('C4h. C4+E4h || G4h.','4/4'),['Ch. C+Eq~','C+Eq Gh.']);assert.equal(S.measures('C4h. C4h || G4h.',S.timeSig('4/4'),4).list[0].dbl,true);
+});
+test('bars that are simply too long stay as written and are pointed out',()=>{
+  assert.deepEqual(show('C4h D4h. E4q | F4w','4/4'),['Ch Dh. Eq','Fw']);
+  assert.match(S.check({notes:'C4w | C4h. D4h | E4q F4q G4q A4q | B4w'},'4/4'),/measure 3 has 5 of 4 beats \(1 held over\)/);
+  assert.deepEqual(show('C4q. D4q. E4q. F4q. | G4w.',''),['Cq. Dq. Eq. Fq.','Gw~','Gh']);
+});
+test('tied notes: no second accidental, a curve each, and half curves over a line break',()=>{
+  const s=S.render({notes:'C4h. Fn4h Fn4q',kn:true},{key:'E',time:'4/4'});assert.equal(count(s,'nat'),2);assert.equal(s.split('class="tie"').length-1,1);
+  const r=S.render({notes:'C4h. F4h C4h. F4h C4h',kn:true},{time:'4/4',max:150});assert.equal(r.split('class="tie"').length-1,2);assert.ok(!/NaN|undefined/.test(r));
+});
